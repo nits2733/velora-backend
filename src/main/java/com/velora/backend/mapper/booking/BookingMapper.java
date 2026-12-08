@@ -50,7 +50,8 @@ public class BookingMapper {
                 quotationTotal,
                 reviewed,
                 quotationValidUntil,
-                cancellationReason
+                cancellationReason,
+                booking.isUrgent()
         );
     }
 

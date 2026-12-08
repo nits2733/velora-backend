@@ -95,6 +95,11 @@ public class Booking {
     @Column(length = 4000)
     private String notes;
 
+    /** Set by the customer for a time-sensitive problem. Only orders the admin queue and flags the request: it promises no response time. */
+    @Builder.Default
+    @Column(nullable = false)
+    private boolean urgent = false;
+
     /** Optional, written by the customer when cancelling. Never shown to the assigned professional. */
     @Column(name = "cancellation_reason", length = 300)
     private String cancellationReason;

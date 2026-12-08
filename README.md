@@ -333,12 +333,12 @@ candidates while assigning a booking.
 
 | Method | Path | Role | Description |
 |---|---|---|---|
-| POST | `/bookings` | CUSTOMER | Create a booking — `requestType` FULL_HOME_PROJECT or INDIVIDUAL_SERVICE; always starts `PENDING_ASSIGNMENT`, Velora (an admin) always assigns the professional |
+| POST | `/bookings` | CUSTOMER | Create a booking — `requestType` FULL_HOME_PROJECT or INDIVIDUAL_SERVICE; always starts `PENDING_ASSIGNMENT`, Velora (an admin) always assigns the professional. `notes` holds the customer’s project brief (up to 4000 characters); optional `urgent` flags a time-sensitive request (it orders the admin queue and promises no response time). The customer gets a “Request received” notification and every admin a “new request to assign” one |
 | GET | `/bookings?page=&size=` | any | Own bookings (customer: booked; professional: assigned) |
 | GET | `/bookings/{id}` | participant | Booking detail |
 | PATCH | `/bookings/{id}/cancel` | CUSTOMER (owner) | Cancel a PENDING_ASSIGNMENT/PENDING/CONFIRMED booking |
 | PATCH | `/bookings/{id}/status` | PROFESSIONAL (assigned) | PENDING→CONFIRMED/CANCELLED, CONFIRMED→COMPLETED/CANCELLED |
-| GET | `/bookings/awaiting-assignment?page=&size=` | ADMIN | Admin work queue — bookings still awaiting a professional, oldest first |
+| GET | `/bookings/awaiting-assignment?page=&size=` | ADMIN | Admin work queue — bookings still awaiting a professional, urgent first and then oldest first |
 | GET | `/bookings/{id}/recommendations` | ADMIN | Ranked candidate professionals for a booking awaiting assignment |
 | PATCH | `/bookings/{id}/assign` | ADMIN | Assign a professional to a booking awaiting assignment |
 </details>

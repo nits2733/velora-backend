@@ -7,7 +7,9 @@ import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.booking.BookingTimelineEvent;
 import com.velora.backend.entity.notification.NotificationType;
 import com.velora.backend.entity.booking.TimelineEventType;
+import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
+import com.velora.backend.repository.user.UserRepository;
 import com.velora.backend.repository.booking.BookingTimelineEventRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -28,10 +30,21 @@ public class BookingEventRecorder {
 
     private final BookingTimelineEventRepository timelineEventRepository;
     private final NotificationService notificationService;
+    private final UserRepository userRepository;
 
     @Transactional
     public void recordSubmitted(Booking booking) {
         record(booking, TimelineEventType.SUBMITTED, null, booking.getStatus(), "Request submitted");
+        notificationService.create(booking.getCustomer(), NotificationType.BOOKING_SUBMITTED,
+                "Request received",
+                "Velora will review your request and assign a suitable professional.",
+                booking.getId());
+        String what = booking.getCategory() != null ? booking.getCategory().getName() : "Full home project";
+        String title = booking.isUrgent() ? "Urgent request to assign" : "New request to assign";
+        String body = booking.getCustomer().getFullName() + " requested " + what + ".";
+        for (User admin : userRepository.findByRole(Role.ADMIN)) {
+            notificationService.create(admin, NotificationType.BOOKING_NEW_REQUEST, title, body, booking.getId());
+        }
     }
 
     @Transactional

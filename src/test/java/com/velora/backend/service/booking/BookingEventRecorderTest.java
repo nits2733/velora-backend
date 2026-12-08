@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class BookingEventRecorderTest {
@@ -26,15 +27,45 @@ class BookingEventRecorderTest {
     private BookingTimelineEventRepository timelineEventRepository;
     @Mock
     private NotificationService notificationService;
+    @Mock
+    private com.velora.backend.repository.user.UserRepository userRepository;
 
     private BookingEventRecorder recorder;
     private Booking booking;
 
     @BeforeEach
     void setUp() {
-        recorder = new BookingEventRecorder(timelineEventRepository, notificationService);
+        recorder = new BookingEventRecorder(timelineEventRepository, notificationService, userRepository);
         User customer = User.builder().id(1L).fullName("Cust").role(Role.CUSTOMER).build();
         booking = Booking.builder().id(10L).customer(customer).status(BookingStatus.PENDING).build();
+    }
+
+    @Test
+    void submittingARequestTellsTheCustomerItArrivedAndTheAdminsThereIsSomethingToAssign() {
+        User admin = User.builder().id(7L).fullName("Admin").role(Role.ADMIN).build();
+        when(userRepository.findByRole(Role.ADMIN)).thenReturn(java.util.List.of(admin));
+        booking.setStatus(BookingStatus.PENDING_ASSIGNMENT);
+        booking.setCategory(com.velora.backend.entity.portfolio.Category.builder().id(9L).name("Plumbing").build());
+
+        recorder.recordSubmitted(booking);
+
+        verify(notificationService).create(eq(booking.getCustomer()), eq(NotificationType.BOOKING_SUBMITTED),
+                eq("Request received"), org.mockito.ArgumentMatchers.anyString(), eq(10L));
+        verify(notificationService).create(eq(admin), eq(NotificationType.BOOKING_NEW_REQUEST),
+                eq("New request to assign"), eq("Cust requested Plumbing."), eq(10L));
+    }
+
+    @Test
+    void anUrgentRequestSaysSoToTheAdmins() {
+        User admin = User.builder().id(7L).fullName("Admin").role(Role.ADMIN).build();
+        when(userRepository.findByRole(Role.ADMIN)).thenReturn(java.util.List.of(admin));
+        booking.setStatus(BookingStatus.PENDING_ASSIGNMENT);
+        booking.setUrgent(true);
+
+        recorder.recordSubmitted(booking);
+
+        verify(notificationService).create(eq(admin), eq(NotificationType.BOOKING_NEW_REQUEST),
+                eq("Urgent request to assign"), eq("Cust requested Full home project."), eq(10L));
     }
 
     private String timelineNote(BookingStatus from, BookingStatus to) {

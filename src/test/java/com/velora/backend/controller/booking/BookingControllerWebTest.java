@@ -73,7 +73,7 @@ class BookingControllerWebTest {
     }
 
     @Test
-    void theAdminQueueIsOrderedOldestFirst() throws Exception {
+    void theAdminQueueShowsUrgentRequestsFirstThenOldestFirst() throws Exception {
         when(bookingService.getBookingsAwaitingAssignment(any(Pageable.class)))
                 .thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0, true));
 
@@ -82,7 +82,8 @@ class BookingControllerWebTest {
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(bookingService).getBookingsAwaitingAssignment(captor.capture());
-        assertThat(captor.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.ASC, "createdAt"));
+        assertThat(captor.getValue().getSort())
+                .isEqualTo(Sort.by(Sort.Direction.DESC, "urgent").and(Sort.by(Sort.Direction.ASC, "createdAt")));
     }
 
     @Test

@@ -42,6 +42,7 @@ public record BookingResponse(
         BigDecimal quotationTotal,
         boolean reviewed,
         Instant quotationValidUntil,
-        String cancellationReason
+        String cancellationReason,
+        boolean urgent
 ) {
 }

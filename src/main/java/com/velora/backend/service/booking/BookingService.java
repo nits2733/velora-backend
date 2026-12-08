@@ -104,6 +104,7 @@ public class BookingService {
                 .scheduledAt(request.scheduledAt())
                 .status(BookingStatus.PENDING_ASSIGNMENT)
                 .notes(request.notes())
+                .urgent(Boolean.TRUE.equals(request.urgent()))
                 .build();
 
         booking = bookingRepository.save(booking);

@@ -93,7 +93,7 @@ class BookingServiceTest {
 
     private BookingRequest requestFor(RequestType requestType, String notes, Long categoryId, String location) {
         return new BookingRequest(requestType,
-                Instant.now().plus(1, ChronoUnit.DAYS), notes, categoryId, null, null, null, null, location, null);
+                Instant.now().plus(1, ChronoUnit.DAYS), notes, categoryId, null, null, null, null, location, null, null);
     }
 
     @Test
@@ -408,7 +408,7 @@ class BookingServiceTest {
 
         BookingRequest request = new BookingRequest(RequestType.FULL_HOME_PROJECT,
                 Instant.now().plus(1, ChronoUnit.DAYS), null, null, null,
-                new java.math.BigDecimal("500000"), new java.math.BigDecimal("100000"), null, null, null);
+                new java.math.BigDecimal("500000"), new java.math.BigDecimal("100000"), null, null, null, null);
 
         assertThatThrownBy(() -> bookingService.createBooking(1L, request))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -564,6 +564,41 @@ class BookingServiceTest {
 
         assertThat(response.status()).isEqualTo(BookingStatus.PENDING_ASSIGNMENT);
         assertThat(response.requestType()).isEqualTo(RequestType.INDIVIDUAL_SERVICE);
+    }
+
+    @Test
+    void createBookingKeepsTheUrgentFlagAndALongBrief() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(customer));
+        Category plumbing = Category.builder().id(9L).name("Plumbing").serviceGroup(ServiceGroup.INDIVIDUAL_SERVICE).build();
+        when(categoryRepository.findById(9L)).thenReturn(Optional.of(plumbing));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> {
+            Booking b = inv.getArgument(0);
+            b.setId(103L);
+            b.setCreatedAt(Instant.now());
+            return b;
+        });
+        String brief = "Service: Plumbing - " + "Pipe leakage in the bathroom. ".repeat(120);
+        BookingRequest request = new BookingRequest(RequestType.INDIVIDUAL_SERVICE, Instant.now().plus(1, ChronoUnit.DAYS),
+                brief, 9L, null, null, null, null, "Madhapur", null, true);
+
+        BookingResponse response = bookingService.createBooking(1L, request);
+
+        assertThat(response.urgent()).isTrue();
+        assertThat(response.notes()).isEqualTo(brief);
+        assertThat(response.notes().length()).isGreaterThan(1000);
+    }
+
+    @Test
+    void createBookingIsNotUrgentUnlessAsked() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(customer));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> {
+            Booking b = inv.getArgument(0);
+            b.setId(104L);
+            b.setCreatedAt(Instant.now());
+            return b;
+        });
+
+        assertThat(bookingService.createBooking(1L, requestFor(RequestType.FULL_HOME_PROJECT, null, null, null)).urgent()).isFalse();
     }
 
     @Test

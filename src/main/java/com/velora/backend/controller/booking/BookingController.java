@@ -89,13 +89,13 @@ public class BookingController {
 
     @GetMapping("/awaiting-assignment")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "List bookings awaiting professional assignment, oldest first (admin only)")
+    @Operation(summary = "List bookings awaiting professional assignment, urgent first and then oldest first (admin only)")
     public ResponseEntity<PageResponse<BookingResponse>> awaitingAssignment(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
 
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        Pageable pageable = PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.ASC, "createdAt"));
+        Pageable pageable = PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "urgent").and(Sort.by(Sort.Direction.ASC, "createdAt")));
 
         return ResponseEntity.ok(bookingService.getBookingsAwaitingAssignment(pageable));
     }

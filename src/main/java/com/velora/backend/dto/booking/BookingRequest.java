@@ -31,6 +31,7 @@ public record BookingRequest(
         @DecimalMin("0") BigDecimal budgetMax,
         BookingTimeline preferredTimeline,
         @Size(max = 150) String location,
-        List<@Size(max = 1000) String> inspirationImageUrls
+        List<@Size(max = 1000) String> inspirationImageUrls,
+        Boolean urgent
 ) {
 }
