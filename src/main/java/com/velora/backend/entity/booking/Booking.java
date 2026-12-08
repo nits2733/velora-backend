@@ -92,7 +92,7 @@ public class Booking {
     @Column(nullable = false)
     private BookingStatus status;
 
-    @Column(length = 1000)
+    @Column(length = 4000)
     private String notes;
 
     /** Optional, written by the customer when cancelling. Never shown to the assigned professional. */

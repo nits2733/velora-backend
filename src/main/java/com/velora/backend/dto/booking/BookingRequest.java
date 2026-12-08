@@ -24,7 +24,7 @@ import java.util.List;
 public record BookingRequest(
         @NotNull RequestType requestType,
         @NotNull @Future Instant scheduledAt,
-        @Size(max = 1000) String notes,
+        @Size(max = 4000) String notes,
         Long categoryId,
         @Size(max = 100) String preferredStyle,
         @DecimalMin("0") BigDecimal budgetMin,
