@@ -156,6 +156,13 @@ class BookingServiceAdminTest {
         verify(eventRecorder, never()).recordCancelledByAdmin(any(), any());
     }
 
+    private static BookingRepository.StatusCount row(BookingStatus status, long total) {
+        return new BookingRepository.StatusCount() {
+            @Override public BookingStatus getStatus() { return status; }
+            @Override public long getTotal() { return total; }
+        };
+    }
+
     // --- admin list and counts --------------------------------------------------------------
 
     @Test
@@ -176,9 +183,9 @@ class BookingServiceAdminTest {
 
     @Test
     void getCounts_forAnAdminAreTheWholePlatformsTotals() {
-        for (BookingStatus status : BookingStatus.values()) {
-            when(bookingRepository.countByStatus(status)).thenReturn((long) status.ordinal() + 1);
-        }
+        // One grouped query; a status with no bookings is simply absent from it and must still read as 0.
+        when(bookingRepository.countAllGroupedByStatus()).thenReturn(List.of(
+                row(BookingStatus.PENDING_ASSIGNMENT, 1L), row(BookingStatus.COMPLETED, 5L)));
         when(quotationRepository.countByStatusAndBooking_StatusIn(eq(QuotationStatus.SENT), anyCollection()))
                 .thenReturn(4L);
 
@@ -186,6 +193,7 @@ class BookingServiceAdminTest {
 
         assertThat(counts.byStatus().get(BookingStatus.PENDING_ASSIGNMENT)).isEqualTo(1L);
         assertThat(counts.byStatus().get(BookingStatus.COMPLETED)).isEqualTo(5L);
+        assertThat(counts.byStatus().get(BookingStatus.CANCELLED)).isZero();
         assertThat(counts.awaitingQuotationResponse()).isEqualTo(4L);
         verify(bookingRepository, never()).countByCustomerGroupedByStatus(any());
         verify(bookingRepository, never()).countByProfessionalGroupedByStatus(any());

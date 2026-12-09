@@ -5,6 +5,8 @@ import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.quotation.QuotationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -14,16 +16,39 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * Every paged finder below loads the booking's customer, professional (with their profile) and category
+ * (with its parent) in the same query. The list mappers read all of them for each row, and without this
+ * each row cost several extra round trips - tens of seconds for one page over a remote database.
+ */
 public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpecificationExecutor<Booking> {
+
+    String CUSTOMER = "customer";
+    /** The inverse one-to-one on User is always loaded eagerly, so every user loaded separately costs one extra query. */
+    String CUSTOMER_PROFILE = "customer.professionalProfile";
+    String PROFESSIONAL = "professional";
+    String PROFESSIONAL_PROFILE = "professional.professionalProfile";
+    String CATEGORY = "category";
+    String CATEGORY_PARENT = "category.parent";
+
+    @Override
+    @EntityGraph(attributePaths = {CUSTOMER, CUSTOMER_PROFILE, PROFESSIONAL, PROFESSIONAL_PROFILE, CATEGORY, CATEGORY_PARENT})
+    Page<Booking> findAll(Specification<Booking> spec, Pageable pageable);
+
+    @EntityGraph(attributePaths = {CUSTOMER, CUSTOMER_PROFILE, PROFESSIONAL, PROFESSIONAL_PROFILE, CATEGORY, CATEGORY_PARENT})
     Page<Booking> findByCustomerId(Long customerId, Pageable pageable);
 
+    @EntityGraph(attributePaths = {CUSTOMER, CUSTOMER_PROFILE, PROFESSIONAL, PROFESSIONAL_PROFILE, CATEGORY, CATEGORY_PARENT})
     Page<Booking> findByCustomerIdAndStatusIn(Long customerId, Collection<BookingStatus> statuses, Pageable pageable);
 
+    @EntityGraph(attributePaths = {CUSTOMER, CUSTOMER_PROFILE, PROFESSIONAL, PROFESSIONAL_PROFILE, CATEGORY, CATEGORY_PARENT})
     Page<Booking> findByProfessionalId(Long professionalId, Pageable pageable);
 
+    @EntityGraph(attributePaths = {CUSTOMER, CUSTOMER_PROFILE, PROFESSIONAL, PROFESSIONAL_PROFILE, CATEGORY, CATEGORY_PARENT})
     Page<Booking> findByProfessionalIdAndStatusIn(Long professionalId, Collection<BookingStatus> statuses, Pageable pageable);
 
     /** A customer's bookings that have a quotation waiting for their answer, in one of {@code statuses}. */
+    @EntityGraph(attributePaths = {CUSTOMER, CUSTOMER_PROFILE, PROFESSIONAL, PROFESSIONAL_PROFILE, CATEGORY, CATEGORY_PARENT})
     @Query("""
             select b from Booking b
             where b.customer.id = :customerId
@@ -41,6 +66,10 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     @Query("select b.status as status, count(b) as total from Booking b where b.professional.id = :userId group by b.status")
     List<StatusCount> countByProfessionalGroupedByStatus(@Param("userId") Long userId);
 
+    /** The admin's platform-wide totals: one query instead of one count per status. */
+    @Query("select b.status as status, count(b) as total from Booking b group by b.status")
+    List<StatusCount> countAllGroupedByStatus();
+
     /** One row of {@code GROUP BY status}. */
     interface StatusCount {
         BookingStatus getStatus();
@@ -48,6 +77,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
         long getTotal();
     }
 
+    @EntityGraph(attributePaths = {CUSTOMER, CUSTOMER_PROFILE, PROFESSIONAL, PROFESSIONAL_PROFILE, CATEGORY, CATEGORY_PARENT})
     Page<Booking> findByStatus(BookingStatus status, Pageable pageable);
 
     long countByStatus(BookingStatus status);

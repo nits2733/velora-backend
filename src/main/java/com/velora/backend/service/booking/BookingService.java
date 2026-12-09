@@ -288,8 +288,9 @@ public class BookingService {
     private BookingCountsResponse getAdminCounts() {
         Map<BookingStatus, Long> byStatus = new EnumMap<>(BookingStatus.class);
         for (BookingStatus status : BookingStatus.values()) {
-            byStatus.put(status, bookingRepository.countByStatus(status));
+            byStatus.put(status, 0L);
         }
+        bookingRepository.countAllGroupedByStatus().forEach(row -> byStatus.put(row.getStatus(), row.getTotal()));
         long awaiting = quotationRepository.countByStatusAndBooking_StatusIn(QuotationStatus.SENT, ACTIVE_STATUSES);
         return new BookingCountsResponse(byStatus, awaiting);
     }
