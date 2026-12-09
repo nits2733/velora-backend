@@ -4,6 +4,8 @@ import com.velora.backend.dto.booking.AdminBookingFilter;
 import com.velora.backend.dto.booking.BookingCountsResponse;
 import com.velora.backend.entity.booking.Booking;
 import com.velora.backend.entity.booking.BookingStatus;
+import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
+import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.entity.quotation.QuotationStatus;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
@@ -118,6 +120,46 @@ class BookingServiceAdminTest {
 
         assertThatThrownBy(() -> bookingService.reassignProfessional(10L, 99L, null))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void assignAndReassign_refuseAProfessionalWhoIsNotApproved() {
+        for (ProfessionalApprovalStatus status : new ProfessionalApprovalStatus[] {
+                ProfessionalApprovalStatus.PENDING, ProfessionalApprovalStatus.REJECTED,
+                ProfessionalApprovalStatus.SUSPENDED}) {
+            User unapproved = User.builder().id(3L).fullName("New Pro").role(Role.PROFESSIONAL).build();
+            unapproved.setProfessionalProfile(ProfessionalProfile.builder().user(unapproved).approvalStatus(status).build());
+            when(userRepository.findById(3L)).thenReturn(Optional.of(unapproved));
+
+            Booking awaiting = booking(BookingStatus.PENDING_ASSIGNMENT, null);
+            when(bookingRepository.findById(10L)).thenReturn(Optional.of(awaiting));
+            assertThatThrownBy(() -> bookingService.assignProfessional(10L, 3L))
+                    .isInstanceOf(InvalidStateTransitionException.class).hasMessageContaining("not been approved");
+
+            Booking pending = booking(BookingStatus.PENDING, oldPro);
+            when(bookingRepository.findById(10L)).thenReturn(Optional.of(pending));
+            assertThatThrownBy(() -> bookingService.reassignProfessional(10L, 3L, null))
+                    .isInstanceOf(InvalidStateTransitionException.class).hasMessageContaining("not been approved");
+
+            assertThat(awaiting.getProfessional()).isNull();
+            assertThat(pending.getProfessional()).isSameAs(oldPro);
+        }
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    void assign_acceptsAnApprovedProfessionalAndOneWithNoProfileRow() {
+        User approved = User.builder().id(3L).fullName("Good Pro").role(Role.PROFESSIONAL).build();
+        approved.setProfessionalProfile(ProfessionalProfile.builder().user(approved)
+                .approvalStatus(ProfessionalApprovalStatus.APPROVED).build());
+        when(userRepository.findById(3L)).thenReturn(Optional.of(approved));
+        Booking awaiting = booking(BookingStatus.PENDING_ASSIGNMENT, null);
+        when(bookingRepository.findById(10L)).thenReturn(Optional.of(awaiting));
+        when(bookingRepository.save(awaiting)).thenReturn(awaiting);
+
+        bookingService.assignProfessional(10L, 3L);
+
+        assertThat(awaiting.getProfessional()).isSameAs(approved);
     }
 
     // --- admin cancel -----------------------------------------------------------------------

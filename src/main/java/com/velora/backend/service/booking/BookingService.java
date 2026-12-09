@@ -10,6 +10,8 @@ import com.velora.backend.entity.booking.BookingInspirationImage;
 import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.booking.BookingTimelineEvent;
 import com.velora.backend.entity.portfolio.Category;
+import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
+import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.entity.booking.RequestType;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.portfolio.ServiceGroup;
@@ -162,6 +164,7 @@ public class BookingService {
         if (professional.getRole() != Role.PROFESSIONAL) {
             throw new IllegalArgumentException("Selected user is not a professional");
         }
+        requireApproved(professional);
 
         booking.setProfessional(professional);
         booking.setStatus(BookingStatus.PENDING);
@@ -195,6 +198,7 @@ public class BookingService {
         if (professional.getRole() != Role.PROFESSIONAL) {
             throw new IllegalArgumentException("Selected user is not a professional");
         }
+        requireApproved(professional);
 
         booking.setProfessional(professional);
         booking = bookingRepository.save(booking);
@@ -282,6 +286,18 @@ public class BookingService {
                 ? 0
                 : quotationRepository.countForCustomer(userId, QuotationStatus.SENT, ACTIVE_STATUSES);
         return new BookingCountsResponse(byStatus, awaiting);
+    }
+
+    /**
+     * Only an admin-approved professional can take a booking. A professional with no profile row at all
+     * (an account that predates profiles) is let through, as before.
+     */
+    private void requireApproved(User professional) {
+        ProfessionalProfile profile = professional.getProfessionalProfile();
+        if (profile != null && profile.getApprovalStatus() != ProfessionalApprovalStatus.APPROVED) {
+            throw new InvalidStateTransitionException(
+                    professional.getFullName() + " has not been approved and cannot be assigned bookings");
+        }
     }
 
     /** Platform-wide totals for the admin's tab badges; {@code awaitingQuotationResponse} spans every customer. */

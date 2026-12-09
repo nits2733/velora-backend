@@ -5,6 +5,7 @@ import com.velora.backend.entity.professional.AvailabilityStatus;
 import com.velora.backend.entity.booking.Booking;
 import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.portfolio.Category;
+import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
@@ -78,7 +79,7 @@ class ProfessionalMatchingServiceTest {
         User otherUser = User.builder().id(11L).fullName("Other Pro").role(Role.PROFESSIONAL).build();
         ProfessionalProfile otherProfile = ProfessionalProfile.builder()
                 .id(101L).user(otherUser).availabilityStatus(AvailabilityStatus.AVAILABLE).build();
-        when(professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE))
+        when(professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED))
                 .thenReturn(List.of(assignedProfile, otherProfile));
 
         List<ProfessionalMatchResponse> results = matchingService.recommend(54L);
@@ -99,7 +100,7 @@ class ProfessionalMatchingServiceTest {
                 .id(100L).user(user).specialization("Kitchen Renovations")
                 .city("Mumbai").yearsExperience(10)
                 .availabilityStatus(AvailabilityStatus.AVAILABLE).build();
-        when(professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE))
+        when(professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED))
                 .thenReturn(List.of(profile));
         when(portfolioItemRepository.countByProfessionalIdAndCategoryIdIn(anyLong(), any())).thenReturn(2L);
         when(bookingRepository.countByProfessionalIdAndStatusIn(eq(10L), any())).thenReturn(3L);
@@ -136,7 +137,7 @@ class ProfessionalMatchingServiceTest {
                 .city("Delhi").yearsExperience(2)
                 .availabilityStatus(AvailabilityStatus.AVAILABLE).build();
 
-        when(professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE))
+        when(professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED))
                 .thenReturn(List.of(nonMatchingProfile, matchingProfile));
         when(portfolioItemRepository.countByProfessionalIdAndCategoryIdIn(anyLong(), any())).thenReturn(0L);
 
@@ -159,7 +160,7 @@ class ProfessionalMatchingServiceTest {
                 .id(102L).user(unratedUser).availabilityStatus(AvailabilityStatus.AVAILABLE)
                 .averageRating(null).ratingCount(0).build();
 
-        when(professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE))
+        when(professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED))
                 .thenReturn(List.of(unratedProfile));
 
         List<ProfessionalMatchResponse> results = matchingService.recommend(52L);
@@ -183,7 +184,7 @@ class ProfessionalMatchingServiceTest {
         ProfessionalProfile freeProfile = ProfessionalProfile.builder()
                 .id(104L).user(freeUser).availabilityStatus(AvailabilityStatus.AVAILABLE).build();
 
-        when(professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE))
+        when(professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED))
                 .thenReturn(List.of(busyProfile, freeProfile));
         when(bookingRepository.countByProfessionalIdAndStatusIn(eq(13L), any())).thenReturn(3L);
         when(bookingRepository.countByProfessionalIdAndStatusIn(eq(14L), any())).thenReturn(0L);
@@ -201,7 +202,7 @@ class ProfessionalMatchingServiceTest {
         User u = User.builder().id(20L).fullName("P20").role(Role.PROFESSIONAL).build();
         ProfessionalProfile profile = ProfessionalProfile.builder().id(120L).user(u)
                 .specialization(specialization).availabilityStatus(AvailabilityStatus.AVAILABLE).build();
-        when(professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE))
+        when(professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED))
                 .thenReturn(List.of(profile));
         return matchingService.recommend(bookingId).get(0).score();
     }
@@ -240,7 +241,7 @@ class ProfessionalMatchingServiceTest {
         User u = User.builder().id(30L).fullName("P30").role(Role.PROFESSIONAL).build();
         ProfessionalProfile profile = ProfessionalProfile.builder().id(130L).user(u)
                 .availabilityStatus(AvailabilityStatus.AVAILABLE).build();
-        when(professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE))
+        when(professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED))
                 .thenReturn(List.of(profile));
         // Work exists only in a sibling subcategory (or the parent), not in "Modular" itself
         when(portfolioItemRepository.countByProfessionalIdAndCategoryIdIn(eq(30L), argThat(ids ->

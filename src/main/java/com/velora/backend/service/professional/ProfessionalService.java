@@ -3,6 +3,7 @@ package com.velora.backend.service.professional;
 import com.velora.backend.dto.professional.ProfessionalPublicProfileResponse;
 import com.velora.backend.dto.professional.ProfessionalSummaryResponse;
 import com.velora.backend.entity.professional.AvailabilityStatus;
+import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
@@ -36,7 +37,8 @@ public class ProfessionalService {
     @Transactional(readOnly = true)
     public PageResponse<ProfessionalSummaryResponse> search(String search, String specialization, String city,
                                                              AvailabilityStatus availability, Integer minExperience,
-                                                             BigDecimal minRating, Pageable pageable) {
+                                                             BigDecimal minRating, ProfessionalApprovalStatus approvalStatus,
+                                                             Pageable pageable) {
         Specification<ProfessionalProfile> spec = Specification
                 .where(ProfessionalProfileSpecifications.isProfessional())
                 .and(ProfessionalProfileSpecifications.matchesSearch(search))
@@ -44,7 +46,8 @@ public class ProfessionalService {
                 .and(ProfessionalProfileSpecifications.hasCity(city))
                 .and(ProfessionalProfileSpecifications.hasAvailability(availability))
                 .and(ProfessionalProfileSpecifications.hasMinimumExperience(minExperience))
-                .and(ProfessionalProfileSpecifications.hasMinimumRating(minRating));
+                .and(ProfessionalProfileSpecifications.hasMinimumRating(minRating))
+                .and(ProfessionalProfileSpecifications.hasApprovalStatus(approvalStatus));
 
         Page<ProfessionalSummaryResponse> page = professionalProfileRepository.findAll(spec, pageable)
                 .map(professionalMapper::toSummaryResponse);

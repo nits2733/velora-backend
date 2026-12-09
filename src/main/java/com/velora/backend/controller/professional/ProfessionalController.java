@@ -1,9 +1,15 @@
 package com.velora.backend.controller.professional;
 
 import com.velora.backend.dto.professional.ProfessionalPublicProfileResponse;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PatchMapping;
+import com.velora.backend.service.professional.ProfessionalApprovalService;
+import com.velora.backend.dto.professional.ProfessionalApprovalRequest;
 import com.velora.backend.dto.professional.ProfessionalSummaryResponse;
 import com.velora.backend.dto.review.PublicReviewResponse;
 import com.velora.backend.entity.professional.AvailabilityStatus;
+import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.service.professional.ProfessionalService;
 import com.velora.backend.service.review.ReviewService;
 import com.velora.backend.util.PageResponse;
@@ -36,6 +42,7 @@ public class ProfessionalController {
 
     private final ProfessionalService professionalService;
     private final ReviewService reviewService;
+    private final ProfessionalApprovalService professionalApprovalService;
 
     @GetMapping
     @Operation(summary = "Search/browse the professional directory with pagination and filters (admin only)")
@@ -46,6 +53,8 @@ public class ProfessionalController {
             @RequestParam(required = false) AvailabilityStatus availability,
             @RequestParam(required = false) Integer minExperience,
             @RequestParam(required = false) BigDecimal minRating,
+            @Parameter(description = "Only professionals in this approval state; omit for all")
+            @RequestParam(required = false) ProfessionalApprovalStatus approvalStatus,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @Parameter(description = "Sort field: averageRating, yearsExperience, fullName, createdAt")
@@ -58,7 +67,15 @@ public class ProfessionalController {
         Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(sortDirection, sanitizeSortField(sortBy)));
 
         return ResponseEntity.ok(professionalService.search(
-                search, specialization, city, availability, minExperience, minRating, pageable));
+                search, specialization, city, availability, minExperience, minRating, approvalStatus, pageable));
+    }
+
+    @PatchMapping("/{id}/approval")
+    @Operation(summary = "Approve, reject or suspend a professional (admin only). Only APPROVED professionals can be "
+            + "recommended or assigned. A reason is required for REJECTED and SUSPENDED; the professional is notified")
+    public ResponseEntity<ProfessionalPublicProfileResponse> decideApproval(
+            @PathVariable Long id, @Valid @RequestBody ProfessionalApprovalRequest request) {
+        return ResponseEntity.ok(professionalApprovalService.decide(id, request.status(), request.reason()));
     }
 
     @GetMapping("/{id}")

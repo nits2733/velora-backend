@@ -38,7 +38,9 @@ public class ProfessionalMapper {
                 profile.getCity(),
                 profile.getAvailabilityStatus(),
                 profile.getAverageRating(),
-                profile.getRatingCount()
+                profile.getRatingCount(),
+                profile.getApprovalStatus(),
+                profile.getApprovalNote()
         );
     }
 }

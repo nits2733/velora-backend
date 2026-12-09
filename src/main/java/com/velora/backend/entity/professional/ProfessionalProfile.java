@@ -65,6 +65,19 @@ public class ProfessionalProfile {
     @Builder.Default
     private int ratingCount = 0;
 
+    /** Defaults to APPROVED so accounts that predate the approval flow stay usable; sign-up sets PENDING explicitly. */
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    @Column(name = "approval_status", nullable = false, length = 20)
+    private ProfessionalApprovalStatus approvalStatus = ProfessionalApprovalStatus.APPROVED;
+
+    /** The admin's reason when REJECTED or SUSPENDED; cleared on approval. */
+    @Column(name = "approval_note", length = 300)
+    private String approvalNote;
+
+    @Column(name = "approval_reviewed_at")
+    private Instant approvalReviewedAt;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

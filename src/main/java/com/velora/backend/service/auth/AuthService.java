@@ -8,6 +8,8 @@ import com.velora.backend.dto.auth.OtpResponse;
 import com.velora.backend.dto.auth.RegisterRequest;
 import com.velora.backend.dto.auth.VerifyOtpRequest;
 import com.velora.backend.entity.auth.OtpPurpose;
+import com.velora.backend.entity.notification.NotificationType;
+import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.entity.user.AuthProvider;
 import com.velora.backend.entity.user.Role;
@@ -19,6 +21,7 @@ import com.velora.backend.repository.professional.ProfessionalProfileRepository;
 import com.velora.backend.repository.user.UserRepository;
 import com.velora.backend.security.JwtService;
 import com.velora.backend.security.UserPrincipal;
+import com.velora.backend.service.notification.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -41,6 +44,7 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
     private final OtpService otpService;
     private final GoogleTokenVerifier googleTokenVerifier;
+    private final NotificationService notificationService;
 
     /**
      * Creates the account but withholds tokens until the email is verified via OTP -
@@ -71,10 +75,17 @@ public class AuthService {
         user = userRepository.save(user);
 
         if (user.getRole() == Role.PROFESSIONAL) {
+            // A new professional is invisible to assignment until an admin approves them.
             ProfessionalProfile profile = ProfessionalProfile.builder()
                     .user(user)
+                    .approvalStatus(ProfessionalApprovalStatus.PENDING)
                     .build();
             professionalProfileRepository.save(profile);
+            for (User admin : userRepository.findByRole(Role.ADMIN)) {
+                notificationService.create(admin, NotificationType.PROFESSIONAL_SIGNUP,
+                        "New professional awaiting approval",
+                        user.getFullName() + " signed up as a professional.", null);
+            }
         }
 
         otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.EMAIL_VERIFY);

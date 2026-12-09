@@ -8,6 +8,7 @@ import com.velora.backend.entity.user.User;
 import com.velora.backend.repository.professional.ProfessionalProfileRepository;
 import com.velora.backend.repository.user.UserRepository;
 import com.velora.backend.security.JwtService;
+import com.velora.backend.service.notification.NotificationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -37,6 +38,7 @@ class AuthServiceAdminLoginTest {
     @Mock private RefreshTokenService refreshTokenService;
     @Mock private OtpService otpService;
     @Mock private GoogleTokenVerifier googleTokenVerifier;
+    @Mock private NotificationService notificationService;
     @InjectMocks private AuthService authService;
 
     private User user(Role role) {

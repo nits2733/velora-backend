@@ -73,7 +73,7 @@ class ProfessionalServiceTest {
                 .thenReturn(new PageImpl<>(List.of(profile), pageable, 1));
 
         PageResponse<ProfessionalSummaryResponse> page = professionalService.search(
-                null, null, null, null, null, null, pageable);
+                null, null, null, null, null, null, null, pageable);
 
         assertThat(page.totalElements()).isEqualTo(1);
         assertThat(page.content()).singleElement().satisfies(card -> {
@@ -96,7 +96,7 @@ class ProfessionalServiceTest {
 
         PageResponse<ProfessionalSummaryResponse> page = professionalService.search(
                 "nobody", "Plumbing", "Nowhere", AvailabilityStatus.AVAILABLE, 30,
-                new BigDecimal("5.00"), pageable);
+                new BigDecimal("5.00"), null, pageable);
 
         assertThat(page.content()).isEmpty();
         assertThat(page.totalElements()).isZero();

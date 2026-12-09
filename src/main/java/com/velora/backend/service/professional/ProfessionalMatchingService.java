@@ -8,6 +8,7 @@ import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.portfolio.Category;
 import com.velora.backend.entity.portfolio.InteriorDesignDetails;
 import com.velora.backend.entity.portfolio.PortfolioItem;
+import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.exception.InvalidStateTransitionException;
 import com.velora.backend.exception.ResourceNotFoundException;
@@ -49,7 +50,8 @@ public class ProfessionalMatchingService {
         }
 
         Long currentProfessionalId = booking.getProfessional() != null ? booking.getProfessional().getId() : null;
-        List<ProfessionalProfile> candidates = professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE);
+        List<ProfessionalProfile> candidates = professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(
+                AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED);
 
         return candidates.stream()
                 .filter(profile -> !profile.getUser().getId().equals(currentProfessionalId))

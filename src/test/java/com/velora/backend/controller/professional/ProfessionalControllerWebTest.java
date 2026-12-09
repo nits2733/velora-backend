@@ -7,6 +7,7 @@ import com.velora.backend.dto.review.PublicReviewResponse;
 import com.velora.backend.entity.professional.AvailabilityStatus;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.exception.ResourceNotFoundException;
+import com.velora.backend.service.professional.ProfessionalApprovalService;
 import com.velora.backend.service.professional.ProfessionalService;
 import com.velora.backend.service.review.ReviewService;
 import com.velora.backend.util.PageResponse;
@@ -53,6 +54,9 @@ class ProfessionalControllerWebTest {
     @MockBean
     private ReviewService reviewService;
 
+    @MockBean
+    private ProfessionalApprovalService professionalApprovalService;
+
     @Test
     void theDirectoryIsClosedToAnonymousCallers() throws Exception {
         mockMvc.perform(get("/api/professionals"))
@@ -74,7 +78,7 @@ class ProfessionalControllerWebTest {
 
     @Test
     void theDirectoryIsReachableWithAnAdminTokenAtTheBareCollectionPath() throws Exception {
-        when(professionalService.search(any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(professionalService.search(any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageResponse<>(List.of(new ProfessionalSummaryResponse(
                         7L, "Asha Rao", "Modular Kitchen", "Pune", 10,
                         AvailabilityStatus.AVAILABLE, new BigDecimal("4.50"), 12, "https://img.test/asha.jpg")),
@@ -89,7 +93,7 @@ class ProfessionalControllerWebTest {
 
     @Test
     void everyFilterIsBoundAndPassedThroughAsGiven() throws Exception {
-        when(professionalService.search(any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(professionalService.search(any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0, true));
 
         mockMvc.perform(get("/api/professionals")
@@ -103,18 +107,18 @@ class ProfessionalControllerWebTest {
                 .andExpect(status().isOk());
 
         verify(professionalService).search(eq("kitchen"), eq("Modular"), eq("Pune"),
-                eq(AvailabilityStatus.AVAILABLE), eq(5), eq(new BigDecimal("4.0")), any(Pageable.class));
+                eq(AvailabilityStatus.AVAILABLE), eq(5), eq(new BigDecimal("4.0")), any(), any(Pageable.class));
     }
 
     @Test
     void theDirectoryDefaultsToHighestRatedFirst() throws Exception {
-        when(professionalService.search(any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(professionalService.search(any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0, true));
 
         mockMvc.perform(get("/api/professionals").with(as(3L, Role.ADMIN))).andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(professionalService).search(any(), any(), any(), any(), any(), any(), captor.capture());
+        verify(professionalService).search(any(), any(), any(), any(), any(), any(), any(), captor.capture());
         assertThat(captor.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "averageRating"));
     }
 

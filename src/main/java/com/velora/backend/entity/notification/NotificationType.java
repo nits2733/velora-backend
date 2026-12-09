@@ -8,5 +8,9 @@ public enum NotificationType {
     BOOKING_CANCELLED,
     QUOTATION_SENT,
     QUOTATION_ACCEPTED,
-    QUOTATION_REJECTED
+    QUOTATION_REJECTED,
+    /** To admins: a professional signed up and is waiting for approval. */
+    PROFESSIONAL_SIGNUP,
+    /** To the professional: an admin approved, rejected or suspended their account. */
+    PROFESSIONAL_APPROVAL_UPDATED
 }

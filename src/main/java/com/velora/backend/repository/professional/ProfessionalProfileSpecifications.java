@@ -1,6 +1,7 @@
 package com.velora.backend.repository.professional;
 
 import com.velora.backend.entity.professional.AvailabilityStatus;
+import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.entity.user.Role;
 import jakarta.persistence.criteria.Join;
@@ -63,6 +64,10 @@ public final class ProfessionalProfileSpecifications {
     }
 
     /** Free-text match against the professional's name, specialization and bio. */
+    public static Specification<ProfessionalProfile> hasApprovalStatus(ProfessionalApprovalStatus status) {
+        return (root, query, cb) -> status == null ? null : cb.equal(root.get("approvalStatus"), status);
+    }
+
     public static Specification<ProfessionalProfile> matchesSearch(String search) {
         return (root, query, cb) -> {
             if (search == null || search.isBlank()) {

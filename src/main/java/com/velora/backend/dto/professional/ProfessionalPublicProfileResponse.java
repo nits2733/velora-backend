@@ -1,6 +1,7 @@
 package com.velora.backend.dto.professional;
 
 import com.velora.backend.entity.professional.AvailabilityStatus;
+import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 
 import java.math.BigDecimal;
 
@@ -13,6 +14,8 @@ public record ProfessionalPublicProfileResponse(
         String city,
         AvailabilityStatus availabilityStatus,
         BigDecimal averageRating,
-        int ratingCount
+        int ratingCount,
+        ProfessionalApprovalStatus approvalStatus,
+        String approvalNote
 ) {
 }

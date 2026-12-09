@@ -17,6 +17,7 @@ import com.velora.backend.exception.DuplicateResourceException;
 import com.velora.backend.repository.professional.ProfessionalProfileRepository;
 import com.velora.backend.repository.user.UserRepository;
 import com.velora.backend.security.JwtService;
+import com.velora.backend.service.notification.NotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,6 +50,8 @@ class AuthServiceTest {
     private OtpService otpService;
     @Mock
     private GoogleTokenVerifier googleTokenVerifier;
+    @Mock
+    private NotificationService notificationService;
 
     private AuthService authService;
 
@@ -62,7 +65,7 @@ class AuthServiceTest {
 
         authService = new AuthService(userRepository, professionalProfileRepository,
                 new BCryptPasswordEncoder(), jwtService, authenticationManager, refreshTokenService, otpService,
-                googleTokenVerifier);
+                googleTokenVerifier, notificationService);
     }
 
     private static GoogleIdToken.Payload googlePayload(String subject, String email) {
@@ -116,6 +119,40 @@ class AuthServiceTest {
         authService.register(request);
 
         org.mockito.Mockito.verify(professionalProfileRepository).save(any());
+    }
+
+    @Test
+    void aNewProfessionalStartsPendingApprovalAndEveryAdminIsTold() {
+        when(userRepository.existsByEmail("pro@velora.test")).thenReturn(false);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(8L);
+            return u;
+        });
+        User admin = User.builder().id(1L).fullName("Admin").role(Role.ADMIN).build();
+        when(userRepository.findByRole(Role.ADMIN)).thenReturn(java.util.List.of(admin));
+
+        authService.register(new RegisterRequest("pro@velora.test", "password1", "Asha Rao", null, Role.PROFESSIONAL));
+
+        org.mockito.ArgumentCaptor<com.velora.backend.entity.professional.ProfessionalProfile> saved =
+                org.mockito.ArgumentCaptor.forClass(com.velora.backend.entity.professional.ProfessionalProfile.class);
+        org.mockito.Mockito.verify(professionalProfileRepository).save(saved.capture());
+        assertThat(saved.getValue().getApprovalStatus())
+                .isEqualTo(com.velora.backend.entity.professional.ProfessionalApprovalStatus.PENDING);
+        org.mockito.Mockito.verify(notificationService).create(
+                org.mockito.ArgumentMatchers.eq(admin),
+                org.mockito.ArgumentMatchers.eq(com.velora.backend.entity.notification.NotificationType.PROFESSIONAL_SIGNUP),
+                any(), org.mockito.ArgumentMatchers.contains("Asha Rao"), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void aNewCustomerNeverNotifiesAdminsAboutApproval() {
+        when(userRepository.existsByEmail("cust@velora.test")).thenReturn(false);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        authService.register(new RegisterRequest("cust@velora.test", "password1", "Cust", null, Role.CUSTOMER));
+
+        org.mockito.Mockito.verifyNoInteractions(notificationService);
     }
 
     @Test

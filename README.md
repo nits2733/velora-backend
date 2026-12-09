@@ -314,8 +314,9 @@ candidates while assigning a booking.
 
 | Method | Path | Role | Description |
 |---|---|---|---|
-| GET | `/professionals?search=&specialization=&city=&availability=&minExperience=&minRating=&page=&size=&sortBy=&direction=` | ADMIN | Searchable directory — paginated cards, highest-rated first by default; `minRating` excludes unrated professionals |
-| GET | `/professionals/{id}` | ADMIN | Get one professional's profile (adds the bio) |
+| GET | `/professionals?search=&specialization=&city=&availability=&minExperience=&minRating=&approvalStatus=&page=&size=&sortBy=&direction=` | ADMIN | Searchable directory — paginated cards, highest-rated first by default; `minRating` excludes unrated professionals |
+| GET | `/professionals/{id}` | ADMIN | Get one professional's profile (adds the bio, `approvalStatus` and `approvalNote`) |
+| PATCH | `/professionals/{id}/approval` | ADMIN | Approve, reject or suspend a professional — body `{status: APPROVED|REJECTED|SUSPENDED, reason?}`; a reason is required to reject or suspend, and the professional is notified. Moves: PENDING→APPROVED/REJECTED, APPROVED→SUSPENDED, REJECTED/SUSPENDED→APPROVED; anything else `409`. Suspending does not touch bookings already assigned |
 | GET | `/professionals/{id}/reviews?page=&size=` | ADMIN | That professional's reviews, newest first — rating, comment, reviewer name (no booking id) |
 </details>
 
@@ -466,6 +467,8 @@ migration, is a new `V{n}__description.sql` file.
   draw from a shared pool of supervisors. Likely shape: an optional
   `Booking.supervisor` reference (still a `PROFESSIONAL`, not a new role) assigned once
   the booking reaches `CONFIRMED`.
+
+**Professional approval.** A new professional signs up `PENDING` (every admin gets a `PROFESSIONAL_SIGNUP` notification) and stays out of assignment until an admin approves them: `/recommendations` leaves them out and `assign`/`reassign` refuse them with `409`. They can still sign in, edit their profile and upload portfolio work; `GET /users/profile` shows `professionalProfile.approvalStatus` (and the reason when rejected or suspended) so the professional app can show where they stand. Professionals that existed before the flow were migrated to `APPROVED` (V30).
 
 **Professional matching score — deterministic, out of 100:**
 

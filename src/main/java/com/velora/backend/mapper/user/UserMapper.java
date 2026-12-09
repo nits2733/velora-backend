@@ -18,7 +18,9 @@ public class UserMapper {
                         professionalProfile.getCity(),
                         professionalProfile.getAvailabilityStatus(),
                         professionalProfile.getAverageRating(),
-                        professionalProfile.getRatingCount()
+                        professionalProfile.getRatingCount(),
+                        professionalProfile.getApprovalStatus(),
+                        professionalProfile.getApprovalNote()
                 );
 
         return new UserProfileResponse(
