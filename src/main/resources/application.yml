@@ -30,6 +30,10 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
+    # The shared Neon DB has an applied V21 ("project execution tracking") whose file was
+    # never committed. Tolerate applied-but-missing migrations; every other validation
+    # check (checksums, ordering, pending) still runs.
+    ignore-migration-patterns: "*:missing"
 
   jackson:
     default-property-inclusion: non_null
