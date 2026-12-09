@@ -1,15 +1,23 @@
 package com.velora.backend.service.portfolio;
 
 import com.velora.backend.dto.portfolio.PortfolioItemResponse;
-import com.velora.backend.dto.portfolio.PortfolioItemSummaryResponse;
+import com.velora.backend.dto.portfolio.PortfolioListItemResponse;
+import com.velora.backend.dto.portfolio.PortfolioSearchFilter;
+import com.velora.backend.dto.portfolio.PortfolioStatsResponse;
+import com.velora.backend.dto.portfolio.PortfolioStatsResponse.CategoryCount;
+import com.velora.backend.dto.portfolio.PortfolioStatsResponse.StyleCount;
 import com.velora.backend.dto.portfolio.SavePortfolioItemRequest;
+import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.portfolio.Category;
 import com.velora.backend.entity.portfolio.InteriorDesignDetails;
 import com.velora.backend.entity.portfolio.PortfolioItem;
+import com.velora.backend.entity.portfolio.PortfolioItemImage;
+import com.velora.backend.entity.portfolio.PortfolioItemStyleTag;
+import com.velora.backend.entity.portfolio.PortfolioStatus;
+import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
 import com.velora.backend.exception.InvalidStateTransitionException;
 import com.velora.backend.exception.ResourceNotFoundException;
-import com.velora.backend.entity.user.Role;
 import com.velora.backend.exception.UnauthorizedActionException;
 import com.velora.backend.mapper.portfolio.PortfolioItemMapper;
 import com.velora.backend.repository.booking.BookingRepository;
@@ -18,18 +26,41 @@ import com.velora.backend.repository.portfolio.PortfolioItemRepository;
 import com.velora.backend.repository.portfolio.PortfolioItemSpecifications;
 import com.velora.backend.repository.user.UserRepository;
 import com.velora.backend.util.PageResponse;
+import com.velora.backend.util.Text;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
 @Service
 @RequiredArgsConstructor
 public class PortfolioItemService {
+
+    /** A booking is "open" until it is completed or cancelled. */
+    private static final Set<BookingStatus> OPEN_BOOKING_STATUSES =
+            Set.of(BookingStatus.PENDING_ASSIGNMENT, BookingStatus.PENDING, BookingStatus.CONFIRMED);
+
+    /** Offered in the style picker even before any item uses them, so a new catalogue is not an empty dropdown. */
+    static final List<String> SUGGESTED_STYLES = List.of(
+            "Modern Minimal", "Japandi", "Warm Minimal", "Modern Classic", "Contemporary",
+            "Scandinavian", "Industrial", "Traditional");
 
     private final PortfolioItemRepository portfolioItemRepository;
     private final PortfolioItemMapper portfolioItemMapper;
@@ -37,29 +68,128 @@ public class PortfolioItemService {
     private final CategoryRepository categoryRepository;
     private final BookingRepository bookingRepository;
 
-    @Cacheable(value = "portfolioSearch",
-            key = "#categoryId + '|' + #search + '|' + #style + '|' + #professionalId + '|' + #pageable.pageNumber + '|' + #pageable.pageSize + '|' + #pageable.sort")
+    /**
+     * The admin's card grid. {@code sortBy} is createdAt (default), updatedAt, title, priceEstimate, or
+     * mostReferenced - items ordered by how many bookings point at them, which has to be computed, so that
+     * one sort loads every matching item and pages in memory (the catalogue is small enough for that).
+     */
     @Transactional(readOnly = true)
-    public PageResponse<PortfolioItemSummaryResponse> search(Long categoryId, String search, String style,
-                                                              Long professionalId, Pageable pageable) {
+    public PageResponse<PortfolioListItemResponse> search(PortfolioSearchFilter filter, String sortBy,
+                                                          boolean ascending, int page, int size) {
         Specification<PortfolioItem> spec = Specification
-                .where(PortfolioItemSpecifications.hasCategory(categoryId))
-                .and(PortfolioItemSpecifications.matchesSearch(search))
-                .and(PortfolioItemSpecifications.hasStyle(style))
-                .and(PortfolioItemSpecifications.hasProfessional(professionalId))
-                .and(PortfolioItemSpecifications.fetchCardAssociations());
+                .where(PortfolioItemSpecifications.hasCategory(filter.categoryId()))
+                .and(PortfolioItemSpecifications.matchesSearch(filter.search()))
+                .and(PortfolioItemSpecifications.hasAnyStyle(filter.styles()))
+                .and(PortfolioItemSpecifications.hasProfessional(filter.professionalId()))
+                .and(PortfolioItemSpecifications.hasStatus(filter.status()));
 
-        Page<PortfolioItemSummaryResponse> page = portfolioItemRepository.findAll(spec, pageable)
-                .map(portfolioItemMapper::toSummaryResponse);
+        if ("mostReferenced".equals(sortBy)) {
+            List<PortfolioItem> all = portfolioItemRepository.findAll(spec,
+                    Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+            Map<Long, long[]> refs = referenceCounts(all.stream().map(PortfolioItem::getId).toList());
+            Comparator<PortfolioItem> byRefs = Comparator.comparingLong(item -> refs.getOrDefault(item.getId(), ZERO)[0]);
+            // The list is already newest first, and the sort is stable, so equal counts stay newest first.
+            List<PortfolioItem> sorted = all.stream().sorted(ascending ? byRefs : byRefs.reversed()).toList();
+            int from = Math.min(page * size, sorted.size());
+            int to = Math.min(from + size, sorted.size());
+            int totalPages = (int) Math.ceil(sorted.size() / (double) size);
+            List<PortfolioListItemResponse> content = sorted.subList(from, to).stream()
+                    .map(item -> listRow(item, refs)).toList();
+            return new PageResponse<>(content, page, size, sorted.size(), totalPages, page + 1 >= totalPages);
+        }
 
-        return PageResponse.from(page);
+        Sort.Direction direction = ascending ? Sort.Direction.ASC : Sort.Direction.DESC;
+        // id breaks ties so paging never repeats or skips rows that share a value.
+        Sort sort = Sort.by(direction, sortField(sortBy)).and(Sort.by(direction, "id"));
+        Page<PortfolioItem> items = portfolioItemRepository.findAll(spec, PageRequest.of(page, size, sort));
+        Map<Long, long[]> refs = referenceCounts(items.getContent().stream().map(PortfolioItem::getId).toList());
+        return PageResponse.from(items.map(item -> listRow(item, refs)));
     }
 
     @Transactional(readOnly = true)
     public PortfolioItemResponse getById(Long id) {
-        PortfolioItem item = portfolioItemRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Portfolio item not found: " + id));
-        return portfolioItemMapper.toResponse(item);
+        PortfolioItem item = findItem(id);
+        return toDetail(item);
+    }
+
+    /** Headline numbers and filter-tab counts over every item. */
+    @Transactional(readOnly = true)
+    public PortfolioStatsResponse stats() {
+        List<PortfolioItem> items = portfolioItemRepository.findAllByOrderByIdDesc();
+
+        Map<PortfolioStatus, Long> byStatus = new EnumMap<>(PortfolioStatus.class);
+        for (PortfolioStatus status : PortfolioStatus.values()) {
+            byStatus.put(status, 0L);
+        }
+        Map<Long, CategoryCount> categories = new LinkedHashMap<>();
+        List<BigDecimal> prices = new ArrayList<>();
+        Map<String, long[]> styleCounts = new HashMap<>();
+        Map<String, String> styleSpelling = new HashMap<>();
+
+        for (PortfolioItem item : items) {
+            byStatus.merge(item.getStatus(), 1L, Long::sum);
+            categories.merge(item.getCategory().getId(),
+                    new CategoryCount(item.getCategory().getId(), item.getCategory().getName(), 1),
+                    (a, b) -> new CategoryCount(a.categoryId(), a.name(), a.count() + 1));
+            InteriorDesignDetails details = item.getInteriorDesignDetails();
+            if (details != null && details.getPriceEstimate() != null) {
+                prices.add(details.getPriceEstimate());
+            }
+            for (PortfolioItemStyleTag tag : item.getStyleTags()) {
+                String key = tag.getTag().toLowerCase(Locale.ROOT);
+                styleCounts.computeIfAbsent(key, k -> new long[1])[0]++;
+                styleSpelling.putIfAbsent(key, tag.getTag());
+            }
+        }
+
+        BigDecimal avgPrice = prices.isEmpty() ? null : prices.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
+                .divide(BigDecimal.valueOf(prices.size()), 2, RoundingMode.HALF_UP);
+        StyleCount topStyle = styleCounts.entrySet().stream()
+                .map(entry -> new StyleCount(styleSpelling.get(entry.getKey()), entry.getValue()[0]))
+                .min(Comparator.comparingLong(StyleCount::count).reversed()
+                        .thenComparing(style -> style.name().toLowerCase(Locale.ROOT)))
+                .orElse(null);
+        List<CategoryCount> byCategory = categories.values().stream()
+                .sorted(Comparator.comparingLong(CategoryCount::count).reversed().thenComparing(CategoryCount::name))
+                .toList();
+
+        return new PortfolioStatsResponse(
+                items.size(),
+                categories.size(),
+                bookingRepository.countByPortfolioItemIsNotNullAndStatusIn(OPEN_BOOKING_STATUSES),
+                bookingRepository.referencedPortfolioItemIds().size(),
+                avgPrice,
+                topStyle,
+                byCategory,
+                byStatus);
+    }
+
+    /**
+     * Every style label in use with how many items carry it (most used first), followed by the suggested
+     * labels nobody uses yet with a count of 0 - the options for the style filter and the tag picker.
+     */
+    @Transactional(readOnly = true)
+    public List<StyleCount> styles() {
+        Map<String, long[]> counts = new HashMap<>();
+        Map<String, String> spelling = new HashMap<>();
+        for (PortfolioItem item : portfolioItemRepository.findAllByOrderByIdDesc()) {
+            for (PortfolioItemStyleTag tag : item.getStyleTags()) {
+                String key = tag.getTag().toLowerCase(Locale.ROOT);
+                counts.computeIfAbsent(key, k -> new long[1])[0]++;
+                spelling.putIfAbsent(key, tag.getTag());
+            }
+        }
+        List<StyleCount> result = new ArrayList<>(counts.entrySet().stream()
+                .map(entry -> new StyleCount(spelling.get(entry.getKey()), entry.getValue()[0]))
+                .sorted(Comparator.comparingLong(StyleCount::count).reversed()
+                        .thenComparing(style -> style.name().toLowerCase(Locale.ROOT)))
+                .toList());
+        for (String suggestion : SUGGESTED_STYLES) {
+            if (!counts.containsKey(suggestion.toLowerCase(Locale.ROOT))) {
+                result.add(new StyleCount(suggestion, 0));
+            }
+        }
+        return result;
     }
 
     /** An admin adding work on a professional's behalf; the owner must be a real professional. */
@@ -95,23 +225,16 @@ public class PortfolioItemService {
         User professional = userRepository.findById(professionalId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + professionalId));
 
-        PortfolioItem item = PortfolioItem.builder()
-                .professional(professional)
-                .category(loadCategory(request.categoryId()))
-                .title(request.title())
-                .description(request.description())
-                .coverImageUrl(request.coverImageUrl())
-                .build();
+        PortfolioItem item = PortfolioItem.builder().professional(professional).build();
+        applyContent(item, request, true);
 
-        applyInteriorDesignDetails(item, request);
-
-        return portfolioItemMapper.toResponse(portfolioItemRepository.save(item));
+        return portfolioItemMapper.toResponse(portfolioItemRepository.save(item), 0, 0);
     }
 
     /**
-     * Full replacement, not a patch - every field is overwritten with what was sent,
-     * including dropping the interior-design details when neither style nor price is
-     * supplied this time.
+     * Full replacement, not a patch - every field is overwritten with what was sent, including dropping the
+     * interior-design details when none of their fields is supplied this time. {@code status} alone is kept
+     * when omitted.
      */
     @CacheEvict(value = "portfolioSearch", allEntries = true)
     @Transactional
@@ -120,20 +243,14 @@ public class PortfolioItemService {
     }
 
     private PortfolioItemResponse applyUpdate(PortfolioItem item, SavePortfolioItemRequest request) {
-        item.setTitle(request.title());
-        item.setDescription(request.description());
-        item.setCoverImageUrl(request.coverImageUrl());
-        item.setCategory(loadCategory(request.categoryId()));
-        applyInteriorDesignDetails(item, request);
-
-        return portfolioItemMapper.toResponse(portfolioItemRepository.save(item));
+        applyContent(item, request, false);
+        return toDetail(portfolioItemRepository.save(item));
     }
 
     /**
-     * Hard delete. Blocked while any booking still references the item - a booking
-     * points at the work sample the customer was interested in, and that reference is
-     * part of the booking's own history, so the item outlives the professional's wish
-     * to remove it.
+     * Hard delete. Blocked while any booking still references the item - a booking points at the work sample
+     * the customer was interested in, and that reference is part of the booking's own history, so the item
+     * outlives the professional's wish to remove it.
      */
     @CacheEvict(value = "portfolioSearch", allEntries = true)
     @Transactional
@@ -170,20 +287,132 @@ public class PortfolioItemService {
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found: " + categoryId));
     }
 
-    private void applyInteriorDesignDetails(PortfolioItem item, SavePortfolioItemRequest request) {
-        InteriorDesignDetails existing = item.getInteriorDesignDetails();
+    // --- saving ------------------------------------------------------------------------------------
 
-        if (request.styleTag() == null && request.priceEstimate() == null) {
-            item.setInteriorDesignDetails(null);
-        } else if (existing == null) {
-            item.setInteriorDesignDetails(InteriorDesignDetails.builder()
-                    .portfolioItem(item)
-                    .styleTag(request.styleTag())
-                    .priceEstimate(request.priceEstimate())
-                    .build());
-        } else {
-            existing.setStyleTag(request.styleTag());
-            existing.setPriceEstimate(request.priceEstimate());
+    private void applyContent(PortfolioItem item, SavePortfolioItemRequest request, boolean creating) {
+        if (request.budgetMin() != null && request.budgetMax() != null
+                && request.budgetMin().compareTo(request.budgetMax()) > 0) {
+            throw new IllegalArgumentException("budgetMin cannot be greater than budgetMax");
         }
+
+        item.setTitle(request.title());
+        item.setDescription(request.description());
+        item.setCategory(loadCategory(request.categoryId()));
+        if (request.status() != null) {
+            item.setStatus(request.status());
+        } else if (creating) {
+            item.setStatus(PortfolioStatus.ACTIVE);
+        }
+
+        List<String> images = imagesFrom(request);
+        item.getImages().clear();
+        for (int i = 0; i < images.size(); i++) {
+            item.getImages().add(PortfolioItemImage.builder().portfolioItem(item).imageUrl(images.get(i)).sortOrder(i).build());
+        }
+        item.setCoverImageUrl(images.isEmpty() ? null : images.get(0));
+
+        List<String> tags = tagsFrom(request);
+        item.getStyleTags().clear();
+        for (int i = 0; i < tags.size(); i++) {
+            item.getStyleTags().add(PortfolioItemStyleTag.builder().portfolioItem(item).tag(tags.get(i)).sortOrder(i).build());
+        }
+
+        applyInteriorDesignDetails(item, request, tags);
+    }
+
+    /** The list wins; a client that only knows the single cover field gets a one-image gallery. */
+    private static List<String> imagesFrom(SavePortfolioItemRequest request) {
+        if (request.images() != null) {
+            return cleaned(request.images());
+        }
+        String cover = Text.trimToNull(request.coverImageUrl());
+        return cover == null ? List.of() : List.of(cover);
+    }
+
+    private static List<String> tagsFrom(SavePortfolioItemRequest request) {
+        if (request.styleTags() != null) {
+            return cleaned(request.styleTags());
+        }
+        String tag = Text.trimToNull(request.styleTag());
+        return tag == null ? List.of() : List.of(tag);
+    }
+
+    /** Trimmed, blanks dropped, duplicates (ignoring case) dropped, order kept. */
+    private static List<String> cleaned(List<String> values) {
+        List<String> result = new ArrayList<>();
+        Set<String> seen = new java.util.HashSet<>();
+        for (String value : values) {
+            String trimmed = Text.trimToNull(value);
+            if (trimmed != null && seen.add(trimmed.toLowerCase(Locale.ROOT))) {
+                result.add(trimmed);
+            }
+        }
+        return result;
+    }
+
+    private void applyInteriorDesignDetails(PortfolioItem item, SavePortfolioItemRequest request, List<String> tags) {
+        String duration = Text.trimToNull(request.projectDuration());
+        String roomSize = Text.trimToNull(request.roomSize());
+        String materials = Text.trimToNull(request.materials());
+        String primaryStyle = tags.isEmpty() ? null : tags.get(0);
+
+        boolean needed = primaryStyle != null || request.priceEstimate() != null || request.areaSqft() != null
+                || duration != null || roomSize != null || request.budgetMin() != null
+                || request.budgetMax() != null || materials != null;
+        if (!needed) {
+            item.setInteriorDesignDetails(null);
+            return;
+        }
+
+        InteriorDesignDetails details = item.getInteriorDesignDetails();
+        if (details == null) {
+            details = InteriorDesignDetails.builder().portfolioItem(item).build();
+            item.setInteriorDesignDetails(details);
+        }
+        details.setStyleTag(primaryStyle);
+        details.setPriceEstimate(request.priceEstimate());
+        details.setAreaSqft(request.areaSqft());
+        details.setProjectDuration(duration);
+        details.setRoomSize(roomSize);
+        details.setBudgetMin(request.budgetMin());
+        details.setBudgetMax(request.budgetMax());
+        details.setMaterials(materials);
+    }
+
+    // --- reading -----------------------------------------------------------------------------------
+
+    private PortfolioItemResponse toDetail(PortfolioItem item) {
+        long[] counts = referenceCounts(List.of(item.getId())).getOrDefault(item.getId(), ZERO);
+        return portfolioItemMapper.toResponse(item, counts[0], counts[1]);
+    }
+
+    private PortfolioListItemResponse listRow(PortfolioItem item, Map<Long, long[]> refs) {
+        long[] counts = refs.getOrDefault(item.getId(), ZERO);
+        return portfolioItemMapper.toListResponse(item, counts[0], counts[1]);
+    }
+
+    private static final long[] ZERO = {0, 0};
+
+    /** itemId to [all referencing bookings, open ones], for the items that have any, in one query. */
+    private Map<Long, long[]> referenceCounts(Collection<Long> itemIds) {
+        Map<Long, long[]> counts = new HashMap<>();
+        if (itemIds.isEmpty()) {
+            return counts;
+        }
+        bookingRepository.referenceCountsForPortfolioItems(itemIds, OPEN_BOOKING_STATUSES).forEach(row ->
+                counts.put(row.getPortfolioItemId(), new long[] {row.getTotal(), row.getOpen() == null ? 0 : row.getOpen()}));
+        return counts;
+    }
+
+    private static String sortField(String sortBy) {
+        if (sortBy == null) {
+            return "createdAt";
+        }
+        return switch (sortBy) {
+            case "priceEstimate" -> "interiorDesignDetails.priceEstimate";
+            case "title" -> "title";
+            case "updatedAt" -> "updatedAt";
+            default -> "createdAt";
+        };
     }
 }

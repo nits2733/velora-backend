@@ -1,10 +1,23 @@
 package com.velora.backend.repository.portfolio;
 
 import com.velora.backend.entity.portfolio.PortfolioItem;
-import jakarta.persistence.criteria.JoinType;
+import com.velora.backend.entity.portfolio.PortfolioItemStyleTag;
+import com.velora.backend.entity.portfolio.PortfolioStatus;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 public final class PortfolioItemSpecifications {
+
+    /** "PRT-108", "prt108". */
+    private static final Pattern REFERENCE = Pattern.compile("^prt-?(\\d+)$");
 
     private PortfolioItemSpecifications() {
     }
@@ -21,38 +34,62 @@ public final class PortfolioItemSpecifications {
                 : cb.equal(root.get("professional").get("id"), professionalId);
     }
 
-    public static Specification<PortfolioItem> hasStyle(String styleTag) {
-        return (root, query, cb) -> (styleTag == null || styleTag.isBlank())
-                ? null
-                : cb.equal(cb.lower(root.join("interiorDesignDetails", JoinType.LEFT).get("styleTag")), styleTag.toLowerCase());
+    public static Specification<PortfolioItem> hasStatus(PortfolioStatus status) {
+        return (root, query, cb) -> status == null ? null : cb.equal(root.get("status"), status);
     }
 
+    /**
+     * Items carrying ANY of these style labels, ignoring case. An EXISTS subquery rather than a join, so an item
+     * with two matching labels is still one row (no DISTINCT, which would break ORDER BY on joined columns).
+     */
+    public static Specification<PortfolioItem> hasAnyStyle(Collection<String> styles) {
+        return (root, query, cb) -> {
+            List<String> wanted = lowered(styles);
+            if (wanted.isEmpty()) {
+                return null;
+            }
+            return cb.exists(styleSubquery(root, query, cb, tag -> cb.lower(tag.get("tag")).in(wanted)));
+        };
+    }
+
+    /** Title, description, a style label, or a reference such as {@code PRT-108} / a bare id. */
     public static Specification<PortfolioItem> matchesSearch(String search) {
         return (root, query, cb) -> {
             if (search == null || search.isBlank()) {
                 return null;
             }
-            String pattern = "%" + search.trim().toLowerCase() + "%";
-            return cb.or(
+            String text = search.trim().toLowerCase(Locale.ROOT);
+            String pattern = "%" + text + "%";
+            Predicate byText = cb.or(
                     cb.like(cb.lower(root.get("title")), pattern),
-                    cb.like(cb.lower(root.get("description")), pattern)
-            );
+                    cb.like(cb.lower(root.get("description")), pattern),
+                    cb.exists(styleSubquery(root, query, cb, tag -> cb.like(cb.lower(tag.get("tag")), pattern))));
+
+            Matcher reference = REFERENCE.matcher(text);
+            String digits = reference.matches() ? reference.group(1)
+                    : text.chars().allMatch(Character::isDigit) && text.length() <= 18 ? text : null;
+            return digits == null ? byText : cb.or(byText, cb.equal(root.get("id"), Long.parseLong(digits)));
         };
     }
 
-    /**
-     * Fetch-joins category and interiorDesignDetails so listing a page doesn't
-     * trigger a lazy-load query per row per association. Skipped on the count
-     * query (fetches there are pointless and distinct+fetch breaks COUNT).
-     */
-    public static Specification<PortfolioItem> fetchCardAssociations() {
-        return (root, query, cb) -> {
-            if (query.getResultType() != Long.class && query.getResultType() != long.class) {
-                root.fetch("category", JoinType.LEFT);
-                root.fetch("interiorDesignDetails", JoinType.LEFT);
-                query.distinct(true);
-            }
-            return null;
-        };
+    private static Subquery<Long> styleSubquery(Root<PortfolioItem> root,
+                                                jakarta.persistence.criteria.CriteriaQuery<?> query,
+                                                jakarta.persistence.criteria.CriteriaBuilder cb,
+                                                java.util.function.Function<Root<PortfolioItemStyleTag>, Predicate> condition) {
+        Subquery<Long> sub = query.subquery(Long.class);
+        Root<PortfolioItemStyleTag> tag = sub.from(PortfolioItemStyleTag.class);
+        sub.select(tag.get("id")).where(cb.equal(tag.get("portfolioItem"), root), condition.apply(tag));
+        return sub;
+    }
+
+    private static List<String> lowered(Collection<String> values) {
+        if (values == null) {
+            return List.of();
+        }
+        return values.stream()
+                .filter(value -> value != null && !value.isBlank())
+                .map(value -> value.trim().toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
     }
 }

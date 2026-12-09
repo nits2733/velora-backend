@@ -1,8 +1,16 @@
 package com.velora.backend.dto.portfolio;
 
+import com.velora.backend.entity.portfolio.PortfolioStatus;
+
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
+/**
+ * A portfolio item in full. {@code coverImageUrl} is the first of {@code images}; {@code styleTag} the first of
+ * {@code styleTags}. {@code bookingRefCount} counts every booking that points at the item (any such booking
+ * blocks deleting it); {@code activeBookingRefCount} only those still open (not completed or cancelled).
+ */
 public record PortfolioItemResponse(
         Long id,
         String title,
@@ -13,6 +21,18 @@ public record PortfolioItemResponse(
         String coverImageUrl,
         BigDecimal priceEstimate,
         String styleTag,
-        Instant createdAt
+        Instant createdAt,
+        PortfolioStatus status,
+        List<String> images,
+        List<String> styleTags,
+        BigDecimal areaSqft,
+        String projectDuration,
+        String roomSize,
+        BigDecimal budgetMin,
+        BigDecimal budgetMax,
+        String materials,
+        Instant updatedAt,
+        long bookingRefCount,
+        long activeBookingRefCount
 ) {
 }

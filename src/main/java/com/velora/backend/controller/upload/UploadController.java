@@ -33,6 +33,7 @@ public class UploadController {
     private String subfolderFor(UploadPurpose purpose) {
         return switch (purpose) {
             case PORTFOLIO_COVER -> "portfolio-covers";
+            case PORTFOLIO_IMAGE -> "portfolio-gallery";
             case AVATAR -> "avatars";
             case BOOKING_INSPIRATION -> "inspiration";
         };

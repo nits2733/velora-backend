@@ -5,6 +5,7 @@ import com.velora.backend.entity.professional.AvailabilityStatus;
 import com.velora.backend.entity.booking.Booking;
 import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.portfolio.Category;
+import com.velora.backend.entity.portfolio.PortfolioStatus;
 import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.entity.user.Role;
@@ -102,7 +103,7 @@ class ProfessionalMatchingServiceTest {
                 .availabilityStatus(AvailabilityStatus.AVAILABLE).build();
         when(professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED))
                 .thenReturn(List.of(profile));
-        when(portfolioItemRepository.countByProfessionalIdAndCategoryIdIn(anyLong(), any())).thenReturn(2L);
+        when(portfolioItemRepository.countByProfessionalIdAndStatusAndCategoryIdIn(anyLong(), eq(PortfolioStatus.ACTIVE), any())).thenReturn(2L);
         when(bookingRepository.countByProfessionalIdAndStatusIn(eq(10L), any())).thenReturn(3L);
 
         ProfessionalMatchResponse result = matchingService.recommend(55L).get(0);
@@ -139,7 +140,7 @@ class ProfessionalMatchingServiceTest {
 
         when(professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED))
                 .thenReturn(List.of(nonMatchingProfile, matchingProfile));
-        when(portfolioItemRepository.countByProfessionalIdAndCategoryIdIn(anyLong(), any())).thenReturn(0L);
+        when(portfolioItemRepository.countByProfessionalIdAndStatusAndCategoryIdIn(anyLong(), eq(PortfolioStatus.ACTIVE), any())).thenReturn(0L);
 
         List<ProfessionalMatchResponse> results = matchingService.recommend(51L);
 
@@ -244,7 +245,7 @@ class ProfessionalMatchingServiceTest {
         when(professionalProfileRepository.findByAvailabilityStatusAndApprovalStatus(AvailabilityStatus.AVAILABLE, ProfessionalApprovalStatus.APPROVED))
                 .thenReturn(List.of(profile));
         // Work exists only in a sibling subcategory (or the parent), not in "Modular" itself
-        when(portfolioItemRepository.countByProfessionalIdAndCategoryIdIn(eq(30L), argThat(ids ->
+        when(portfolioItemRepository.countByProfessionalIdAndStatusAndCategoryIdIn(eq(30L), eq(PortfolioStatus.ACTIVE), argThat(ids ->
                 ids.containsAll(List.of(3L, 31L, 32L)) && ids.size() == 3))).thenReturn(1L);
 
         int withEvidence = matchingService.recommend(70L).get(0).score();

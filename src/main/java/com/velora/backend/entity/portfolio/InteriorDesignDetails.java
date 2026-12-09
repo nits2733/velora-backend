@@ -45,4 +45,22 @@ public class InteriorDesignDetails {
 
     @Column(name = "price_estimate", precision = 12, scale = 2)
     private BigDecimal priceEstimate;
+
+    @Column(name = "area_sqft", precision = 10, scale = 2)
+    private BigDecimal areaSqft;
+
+    @Column(name = "project_duration", length = 60)
+    private String projectDuration;
+
+    @Column(name = "room_size", length = 60)
+    private String roomSize;
+
+    @Column(name = "budget_min", precision = 12, scale = 2)
+    private BigDecimal budgetMin;
+
+    @Column(name = "budget_max", precision = 12, scale = 2)
+    private BigDecimal budgetMax;
+
+    @Column(length = 2000)
+    private String materials;
 }

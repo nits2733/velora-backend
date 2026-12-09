@@ -117,6 +117,33 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
         String getLocation();
     }
 
+    /** How many bookings point at each of these portfolio items, and how many of those are still open. */
+    @Query("""
+            select b.portfolioItem.id as portfolioItemId, count(b) as total,
+                   sum(case when b.status in :openStatuses then 1 else 0 end) as open
+            from Booking b
+            where b.portfolioItem.id in :portfolioItemIds
+            group by b.portfolioItem.id
+            """)
+    List<PortfolioReferenceCount> referenceCountsForPortfolioItems(
+            @Param("portfolioItemIds") Collection<Long> portfolioItemIds,
+            @Param("openStatuses") Collection<BookingStatus> openStatuses);
+
+    interface PortfolioReferenceCount {
+        Long getPortfolioItemId();
+
+        long getTotal();
+
+        Long getOpen();
+    }
+
+    /** Open bookings that reference some portfolio item. */
+    long countByPortfolioItemIsNotNullAndStatusIn(Collection<BookingStatus> statuses);
+
+    /** Every portfolio item that at least one booking (in any state) references: none of these can be deleted. */
+    @Query("select distinct b.portfolioItem.id from Booking b where b.portfolioItem is not null")
+    List<Long> referencedPortfolioItemIds();
+
     /** Which customers booked anything in {@code [from, before)}. */
     @Query("select distinct b.customer.id from Booking b where b.createdAt >= :from and b.createdAt < :before")
     List<Long> customerIdsWithBookingsBetween(@Param("from") Instant from, @Param("before") Instant before);

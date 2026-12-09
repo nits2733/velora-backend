@@ -8,6 +8,7 @@ import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.portfolio.Category;
 import com.velora.backend.entity.portfolio.InteriorDesignDetails;
 import com.velora.backend.entity.portfolio.PortfolioItem;
+import com.velora.backend.entity.portfolio.PortfolioStatus;
 import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.exception.InvalidStateTransitionException;
@@ -108,11 +109,11 @@ public class ProfessionalMatchingService {
     private int portfolioScore(Long professionalId, Booking booking) {
         int score = 0;
         if (booking.getCategory() != null
-                && portfolioItemRepository.countByProfessionalIdAndCategoryIdIn(professionalId, categoryFamilyIds(booking.getCategory())) > 0) {
+                && portfolioItemRepository.countByProfessionalIdAndStatusAndCategoryIdIn(professionalId, PortfolioStatus.ACTIVE, categoryFamilyIds(booking.getCategory())) > 0) {
             score += 10;
         }
         if (booking.getPreferredStyle() != null && !booking.getPreferredStyle().isBlank()
-                && portfolioItemRepository.countByProfessionalIdAndInteriorDesignDetailsStyleTagIgnoreCase(professionalId, booking.getPreferredStyle()) > 0) {
+                && portfolioItemRepository.countByProfessionalIdAndStatusAndStyleTagsTagIgnoreCase(professionalId, PortfolioStatus.ACTIVE, booking.getPreferredStyle()) > 0) {
             score += 10;
         }
         return score;
@@ -155,7 +156,7 @@ public class ProfessionalMatchingService {
         if (budget == null) {
             return 0;
         }
-        List<PortfolioItem> items = portfolioItemRepository.findByProfessionalId(professionalId);
+        List<PortfolioItem> items = portfolioItemRepository.findByProfessionalIdAndStatus(professionalId, PortfolioStatus.ACTIVE);
         List<BigDecimal> prices = items.stream()
                 .map(PortfolioItem::getInteriorDesignDetails)
                 .filter(details -> details != null)

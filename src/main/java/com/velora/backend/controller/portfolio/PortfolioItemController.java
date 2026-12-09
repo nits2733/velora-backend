@@ -1,8 +1,11 @@
 package com.velora.backend.controller.portfolio;
 
 import com.velora.backend.dto.portfolio.PortfolioItemResponse;
-import com.velora.backend.dto.portfolio.PortfolioItemSummaryResponse;
+import com.velora.backend.dto.portfolio.PortfolioListItemResponse;
+import com.velora.backend.dto.portfolio.PortfolioSearchFilter;
+import com.velora.backend.dto.portfolio.PortfolioStatsResponse;
 import com.velora.backend.dto.portfolio.SavePortfolioItemRequest;
+import com.velora.backend.entity.portfolio.PortfolioStatus;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.security.UserPrincipal;
 import com.velora.backend.service.portfolio.PortfolioItemService;
@@ -12,9 +15,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,6 +29,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/portfolio")
 @RequiredArgsConstructor
@@ -42,24 +44,38 @@ public class PortfolioItemController {
     private final PortfolioItemService portfolioItemService;
 
     @GetMapping
-    @Operation(summary = "Search/browse the portfolio catalog with pagination and filters (admin only)")
-    public ResponseEntity<PageResponse<PortfolioItemSummaryResponse>> search(
+    @Operation(summary = "Browse the portfolio catalog with pagination and filters (admin only). Each row carries "
+            + "everything a card needs: status, style tags, images, owner and booking-reference counts. "
+            + "`style` may be repeated and matches an item with ANY of them; `search` matches title, description, "
+            + "a style label, or a reference like PRT-108")
+    public ResponseEntity<PageResponse<PortfolioListItemResponse>> search(
             @RequestParam(required = false) Long category,
             @RequestParam(required = false) String search,
-            @RequestParam(required = false) String style,
+            @RequestParam(required = false) List<String> style,
             @RequestParam(required = false) Long professionalId,
+            @RequestParam(required = false) PortfolioStatus status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            @Parameter(description = "Sort field: createdAt, priceEstimate, title")
+            @Parameter(description = "createdAt (default), updatedAt, title, priceEstimate or mostReferenced")
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "desc") String direction) {
 
-        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        int safePage = Math.max(page, 0);
-        Sort.Direction sortDirection = "asc".equalsIgnoreCase(direction) ? Sort.Direction.ASC : Sort.Direction.DESC;
-        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(sortDirection, sanitizeSortField(sortBy)));
+        PortfolioSearchFilter filter = new PortfolioSearchFilter(category, search, style, professionalId, status);
+        return ResponseEntity.ok(portfolioItemService.search(filter, sortBy, "asc".equalsIgnoreCase(direction),
+                Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE)));
+    }
 
-        return ResponseEntity.ok(portfolioItemService.search(category, search, style, professionalId, pageable));
+    @GetMapping("/stats")
+    @Operation(summary = "Headline numbers and per-category / per-status counts for the portfolio screen (admin only)")
+    public ResponseEntity<PortfolioStatsResponse> stats() {
+        return ResponseEntity.ok(portfolioItemService.stats());
+    }
+
+    @GetMapping("/styles")
+    @Operation(summary = "Every style label in use with its item count, most used first, then suggested labels "
+            + "nobody uses yet with a count of 0 - for the style filter and the tag picker (admin only)")
+    public ResponseEntity<List<PortfolioStatsResponse.StyleCount>> styles() {
+        return ResponseEntity.ok(portfolioItemService.styles());
     }
 
     @GetMapping("/{id}")
@@ -104,13 +120,5 @@ public class PortfolioItemController {
             portfolioItemService.delete(principal.getId(), id);
         }
         return ResponseEntity.noContent().build();
-    }
-
-    private String sanitizeSortField(String sortBy) {
-        return switch (sortBy) {
-            case "priceEstimate" -> "interiorDesignDetails.priceEstimate";
-            case "title" -> "title";
-            default -> "createdAt";
-        };
     }
 }
