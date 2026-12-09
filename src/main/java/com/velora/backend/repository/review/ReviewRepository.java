@@ -9,9 +9,12 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface ReviewRepository extends JpaRepository<Review, Long> {
     boolean existsByBookingId(Long bookingId);
+
+    Optional<Review> findByBookingId(Long bookingId);
 
     /** Which of these bookings already have a review, in one query. */
     @Query("select r.booking.id from Review r where r.booking.id in :bookingIds")

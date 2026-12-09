@@ -360,7 +360,7 @@ candidates while assigning a booking.
 |---|---|---|---|
 | PUT | `/bookings/{bookingId}/quotation` | PROFESSIONAL (assigned) | Create/replace a draft quotation |
 | POST | `/bookings/{bookingId}/quotation/send` | PROFESSIONAL (assigned) | Send the draft to the customer |
-| GET | `/bookings/{bookingId}/quotation` | participant | Get the quotation |
+| GET | `/bookings/{bookingId}/quotation` | participant, ADMIN | Get the quotation. An admin reads any quotation, drafts included (a customer never sees a draft) |
 | PATCH | `/bookings/{bookingId}/quotation/accept` | CUSTOMER (owner) | Accept a sent quotation |
 | PATCH | `/bookings/{bookingId}/quotation/reject` | CUSTOMER (owner) | Reject a sent quotation |
 </details>
@@ -370,6 +370,7 @@ candidates while assigning a booking.
 
 | Method | Path | Role | Description |
 |---|---|---|---|
+| GET | `/bookings/{bookingId}/review` | ADMIN | The review left for a booking → `{id, bookingId, rating, comment, createdAt}`; `404` when there is none yet |
 | POST | `/bookings/{bookingId}/review` | CUSTOMER (owner) | Leave a 1–5 rating + comment (only once, only after COMPLETED) |
 </details>
 

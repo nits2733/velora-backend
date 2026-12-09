@@ -58,6 +58,14 @@ public class ReviewService {
         return PageResponse.from(page);
     }
 
+    /** The review left for a booking, for the admin's request detail. A booking with no review yet is a 404. */
+    @Transactional(readOnly = true)
+    public ReviewResponse getForBooking(Long bookingId) {
+        return reviewRepository.findByBookingId(bookingId)
+                .map(reviewMapper::toResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("No review for booking: " + bookingId));
+    }
+
     @Transactional
     public ReviewResponse createReview(Long customerId, Long bookingId, CreateReviewRequest request) {
         Booking booking = bookingRepository.findById(bookingId)

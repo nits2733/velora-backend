@@ -105,6 +105,12 @@ public class QuotationService {
         return PageResponse.from(quotations.map(quotationMapper::toResponse));
     }
 
+    /** The admin sees every quotation on every booking, drafts included - they are staff, not a party to the deal. */
+    @Transactional(readOnly = true)
+    public QuotationResponse getAsAdmin(Long bookingId) {
+        return quotationMapper.toResponse(findQuotationByBooking(bookingId));
+    }
+
     @Transactional(readOnly = true)
     public QuotationResponse get(Long userId, Long bookingId) {
         Quotation quotation = findQuotationByBooking(bookingId);

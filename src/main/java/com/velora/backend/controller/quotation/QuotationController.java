@@ -3,6 +3,7 @@ package com.velora.backend.controller.quotation;
 import com.velora.backend.dto.booking.ReasonRequest;
 import com.velora.backend.dto.quotation.QuotationResponse;
 import com.velora.backend.dto.quotation.SaveQuotationRequest;
+import com.velora.backend.entity.user.Role;
 import com.velora.backend.security.UserPrincipal;
 import com.velora.backend.service.quotation.QuotationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,9 +48,12 @@ public class QuotationController {
     }
 
     @GetMapping
-    @Operation(summary = "Get the quotation for a booking (customer or assigned professional only)")
+    @Operation(summary = "Get the quotation for a booking (its customer, its assigned professional, or an admin)")
     public ResponseEntity<QuotationResponse> get(@AuthenticationPrincipal UserPrincipal principal,
                                                   @PathVariable Long bookingId) {
+        if (principal.getRole() == Role.ADMIN) {
+            return ResponseEntity.ok(quotationService.getAsAdmin(bookingId));
+        }
         return ResponseEntity.ok(quotationService.get(principal.getId(), bookingId));
     }
 
