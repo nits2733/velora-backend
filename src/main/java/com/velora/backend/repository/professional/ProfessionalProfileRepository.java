@@ -13,4 +13,6 @@ public interface ProfessionalProfileRepository extends JpaRepository<Professiona
     Optional<ProfessionalProfile> findByUserId(Long userId);
 
     List<ProfessionalProfile> findByAvailabilityStatus(AvailabilityStatus status);
+
+    List<ProfessionalProfile> findByRatingCountGreaterThan(int ratingCount);
 }

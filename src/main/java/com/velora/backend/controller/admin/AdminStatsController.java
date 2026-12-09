@@ -1,6 +1,8 @@
 package com.velora.backend.controller.admin;
 
+import com.velora.backend.dto.booking.AdminSummaryResponse;
 import com.velora.backend.dto.booking.DailyRequestStats;
+import com.velora.backend.service.booking.AdminOverviewService;
 import com.velora.backend.service.booking.BookingStatsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +26,14 @@ import java.util.List;
 public class AdminStatsController {
 
     private final BookingStatsService bookingStatsService;
+    private final AdminOverviewService adminOverviewService;
+
+    @GetMapping("/summary")
+    @Operation(summary = "Headline numbers: average time from request to first assignment over the last 30 days, "
+            + "and the platform-wide average rating (admin only). Either is null when there is no data yet")
+    public ResponseEntity<AdminSummaryResponse> summary() {
+        return ResponseEntity.ok(adminOverviewService.summary());
+    }
 
     @GetMapping("/requests-by-day")
     @Operation(summary = "Requests created, completed and cancelled per day for from..to inclusive (yyyy-MM-dd, "

@@ -1,7 +1,13 @@
 package com.velora.backend.controller.admin;
 
 import com.velora.backend.controller.common.WebLayerTest;
+import com.velora.backend.dto.booking.AdminActivityResponse;
+import com.velora.backend.dto.booking.AdminSummaryResponse;
 import com.velora.backend.dto.booking.DailyRequestStats;
+import com.velora.backend.entity.booking.BookingStatus;
+import com.velora.backend.entity.booking.TimelineEventType;
+import com.velora.backend.service.booking.AdminOverviewService;
+import java.math.BigDecimal;
 import com.velora.backend.dto.user.AdminCustomerResponse;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.exception.ResourceNotFoundException;
@@ -25,12 +31,56 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({AdminStatsController.class, AdminCustomerController.class})
+@WebMvcTest({AdminStatsController.class, AdminCustomerController.class, AdminActivityController.class})
 @WebLayerTest
 class AdminControllersWebTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockBean
+    private AdminOverviewService adminOverviewService;
+
+    @Test
+    void summaryGoesToAnAdminAndKeepsMissingDataAsNull() throws Exception {
+        when(adminOverviewService.summary()).thenReturn(new AdminSummaryResponse(95L, 7, 30, new BigDecimal("4.30"), 12));
+
+        mockMvc.perform(get("/api/admin/stats/summary").with(as(1L, Role.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avgTimeToAssignMinutes").value(95))
+                .andExpect(jsonPath("$.avgRating").value(4.3))
+                .andExpect(jsonPath("$.ratingCount").value(12));
+
+        when(adminOverviewService.summary()).thenReturn(new AdminSummaryResponse(null, 0, 30, null, 0));
+        mockMvc.perform(get("/api/admin/stats/summary").with(as(1L, Role.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avgRating").doesNotExist())
+                .andExpect(jsonPath("$.assignedSampleSize").value(0));
+    }
+
+    @Test
+    void activityReturnsTheLimitedFeedToAnAdmin() throws Exception {
+        when(adminOverviewService.recentActivity(5)).thenReturn(List.of(new AdminActivityResponse(
+                9L, 3L, TimelineEventType.ASSIGNED, BookingStatus.PENDING_ASSIGNMENT, BookingStatus.PENDING,
+                "Assigned to Asha", Instant.parse("2026-12-09T10:00:00Z"))));
+
+        mockMvc.perform(get("/api/admin/activity").param("limit", "5").with(as(1L, Role.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].bookingId").value(3))
+                .andExpect(jsonPath("$[0].eventType").value("ASSIGNED"))
+                .andExpect(jsonPath("$[0].toStatus").value("PENDING"));
+    }
+
+    @Test
+    void activityAndSummaryAreClosedToEveryoneButAdmins() throws Exception {
+        for (String path : List.of("/api/admin/activity", "/api/admin/stats/summary")) {
+            mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mockMvc.perform(get(path).with(as(2L, Role.CUSTOMER))).andExpect(status().isForbidden());
+            mockMvc.perform(get(path).with(as(3L, Role.PROFESSIONAL))).andExpect(status().isForbidden());
+        }
+
+        verifyNoInteractions(adminOverviewService);
+    }
 
     @MockBean
     private BookingStatsService bookingStatsService;
