@@ -47,6 +47,7 @@ public class PortfolioItemController {
             @RequestParam(required = false) Long category,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String style,
+            @RequestParam(required = false) Long professionalId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @Parameter(description = "Sort field: createdAt, priceEstimate, title")
@@ -58,7 +59,7 @@ public class PortfolioItemController {
         Sort.Direction sortDirection = "asc".equalsIgnoreCase(direction) ? Sort.Direction.ASC : Sort.Direction.DESC;
         Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(sortDirection, sanitizeSortField(sortBy)));
 
-        return ResponseEntity.ok(portfolioItemService.search(category, search, style, pageable));
+        return ResponseEntity.ok(portfolioItemService.search(category, search, style, professionalId, pageable));
     }
 
     @GetMapping("/{id}")

@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
@@ -50,6 +51,10 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     Page<Booking> findByStatus(BookingStatus status, Pageable pageable);
 
     long countByStatus(BookingStatus status);
+
+    long countByCustomerId(Long customerId);
+
+    List<Booking> findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant before);
 
     long countByProfessionalIdAndStatusIn(Long professionalId, Collection<BookingStatus> statuses);
 

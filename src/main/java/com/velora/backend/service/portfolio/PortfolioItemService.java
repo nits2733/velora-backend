@@ -38,13 +38,15 @@ public class PortfolioItemService {
     private final BookingRepository bookingRepository;
 
     @Cacheable(value = "portfolioSearch",
-            key = "#categoryId + '|' + #search + '|' + #style + '|' + #pageable.pageNumber + '|' + #pageable.pageSize + '|' + #pageable.sort")
+            key = "#categoryId + '|' + #search + '|' + #style + '|' + #professionalId + '|' + #pageable.pageNumber + '|' + #pageable.pageSize + '|' + #pageable.sort")
     @Transactional(readOnly = true)
-    public PageResponse<PortfolioItemSummaryResponse> search(Long categoryId, String search, String style, Pageable pageable) {
+    public PageResponse<PortfolioItemSummaryResponse> search(Long categoryId, String search, String style,
+                                                              Long professionalId, Pageable pageable) {
         Specification<PortfolioItem> spec = Specification
                 .where(PortfolioItemSpecifications.hasCategory(categoryId))
                 .and(PortfolioItemSpecifications.matchesSearch(search))
                 .and(PortfolioItemSpecifications.hasStyle(style))
+                .and(PortfolioItemSpecifications.hasProfessional(professionalId))
                 .and(PortfolioItemSpecifications.fetchCardAssociations());
 
         Page<PortfolioItemSummaryResponse> page = portfolioItemRepository.findAll(spec, pageable)

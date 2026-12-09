@@ -62,6 +62,11 @@ public class NotificationService {
     }
 
     @Transactional
+    public int markAllRead(Long userId) {
+        return notificationRepository.markAllReadForRecipient(userId);
+    }
+
+    @Transactional
     public void markRead(Long userId, Long notificationId) {
         Notification notification = notificationRepository.findByIdAndRecipientId(notificationId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Notification not found: " + notificationId));

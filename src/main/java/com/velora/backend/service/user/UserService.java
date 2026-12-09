@@ -1,5 +1,6 @@
 package com.velora.backend.service.user;
 
+import com.velora.backend.dto.user.AdminCustomerResponse;
 import com.velora.backend.dto.user.UpdateProfileRequest;
 import com.velora.backend.dto.user.UserProfileResponse;
 import com.velora.backend.entity.booking.BookingStatus;
@@ -56,6 +57,20 @@ public class UserService {
                 ? professionalProfileRepository.findByUserId(userId).orElse(null)
                 : null;
         return userMapper.toProfileResponse(user, professionalProfile);
+    }
+
+    /**
+     * Contact details for operations staff. Only customers are served here, and anyone else is reported
+     * as not found - same message as a missing id - so this cannot be used to probe which ids are
+     * professionals or admins.
+     */
+    @Transactional(readOnly = true)
+    public AdminCustomerResponse getCustomerForAdmin(Long customerId) {
+        User user = userRepository.findById(customerId)
+                .filter(candidate -> candidate.getRole() == Role.CUSTOMER)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer not found: " + customerId));
+        return new AdminCustomerResponse(user.getId(), user.getFullName(), user.getEmail(), user.getPhone(),
+                user.getCreatedAt(), bookingRepository.countByCustomerId(customerId));
     }
 
     @Transactional

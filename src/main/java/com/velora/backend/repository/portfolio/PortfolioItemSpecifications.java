@@ -15,6 +15,12 @@ public final class PortfolioItemSpecifications {
                 : cb.equal(root.get("category").get("id"), categoryId);
     }
 
+    public static Specification<PortfolioItem> hasProfessional(Long professionalId) {
+        return (root, query, cb) -> professionalId == null
+                ? null
+                : cb.equal(root.get("professional").get("id"), professionalId);
+    }
+
     public static Specification<PortfolioItem> hasStyle(String styleTag) {
         return (root, query, cb) -> (styleTag == null || styleTag.isBlank())
                 ? null

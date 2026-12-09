@@ -297,6 +297,9 @@ only if that fails too.
 | GET | `/users/profile` | Get own profile (includes professional profile section if PROFESSIONAL) |
 | PUT | `/users/profile` | Update own profile (partial update, incl. availability toggle) |
 | DELETE | `/users/me` | Delete own account (required by the app stores). Anonymises the user, ends every session and removes devices, notifications, moodboards and AI-studio jobs; bookings/quotations/reviews are kept for the other party. `409` while the user still has open requests (`PENDING_ASSIGNMENT`/`PENDING`/`CONFIRMED`); admins are refused |
+| GET | `/admin/customers/{id}` | ADMIN | A customer's contact details and booking count (`id, fullName, email, phone, createdAt, bookingCount`). Booking views carry only the name; the dashboard looks the rest up here via the booking's `customerId`. A professional or admin id is `404`, same as a missing one |
+| GET | `/admin/stats/requests-by-day?from=&to=&zone=` | ADMIN | One row per day for `from..to` inclusive (`yyyy-MM-dd`, at most 180 days): `{date, created, completed, cancelled}`. `completed`/`cancelled` are counted on the day of the transition (from the booking timeline); days are cut in the optional IANA `zone`, default UTC |
+| PATCH | `/notifications/read-all` | any | Mark every one of the caller's notifications read → `204` |
 
 **Push notifications.** Every in-app notification is also pushed to the user's registered devices (`POST /notifications/devices`) through the Expo push service, after the transaction commits and off the request thread — a failing push never affects the booking action. Tokens Expo reports as dead are pruned. `PUSH_ENABLED=false` switches delivery off; `EXPO_ACCESS_TOKEN` is only needed if enhanced push security is on in the Expo project.
 </details>
@@ -324,7 +327,7 @@ candidates while assigning a booking.
 | PUT | `/categories/{id}` | ADMIN | Update/re-parent a category. Full-replace semantics, except an omitted `imageUrl` keeps the current image (use PATCH `/image` to change it). Changing a group does not rewrite existing bookings/portfolio items. 400 for self-parent, parent that is itself a subcategory, or making a category with children into a child |
 | DELETE | `/categories/{id}` | ADMIN | 204; 409 if it has subcategories, bookings, or portfolio items |
 | PATCH | `/categories/{id}/image` | ADMIN | Set the category image URL |
-| GET | `/portfolio?category=&search=&style=&page=&size=&sortBy=&direction=` | ADMIN | Paginated/filterable portfolio catalog — admin assignment context, not customer browsing |
+| GET | `/portfolio?category=&search=&style=&professionalId=&page=&size=&sortBy=&direction=` | ADMIN | Paginated/filterable portfolio catalog — admin assignment context, not customer browsing |
 | GET | `/portfolio/{id}` | ADMIN | Portfolio item detail |
 | POST | `/portfolio` | PROFESSIONAL, ADMIN | Upload a new portfolio item under the caller's own account (an admin adds on a professional's behalf and must pass `?professionalId=`); `styleTag`/`priceEstimate` are optional — supplying either creates the item's `InteriorDesignDetails` satellite, omitting both leaves it a plain generic item |
 | PUT | `/portfolio/{id}` | PROFESSIONAL (owner), ADMIN (any) | Replace one of your own items — full replacement, not a patch; omitting both `styleTag` and `priceEstimate` drops an existing `InteriorDesignDetails` satellite |

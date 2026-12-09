@@ -73,7 +73,7 @@ class PortfolioItemControllerWebTest {
 
     @Test
     void browsingTheCatalogWithAnAdminTokenWorks() throws Exception {
-        when(portfolioItemService.search(any(), any(), any(), any(Pageable.class)))
+        when(portfolioItemService.search(any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0, true));
 
         mockMvc.perform(get("/api/portfolio").with(as(3L, Role.ADMIN)))
@@ -83,28 +83,28 @@ class PortfolioItemControllerWebTest {
 
     @Test
     void anAbsurdPageSizeIsClampedBeforeItReachesTheDatabase() throws Exception {
-        when(portfolioItemService.search(any(), any(), any(), any(Pageable.class)))
+        when(portfolioItemService.search(any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageResponse<>(List.of(), 0, 50, 0, 0, true));
 
         mockMvc.perform(get("/api/portfolio").with(as(3L, Role.ADMIN)).param("size", "5000").param("page", "-3"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(portfolioItemService).search(any(), any(), any(), captor.capture());
+        verify(portfolioItemService).search(any(), any(), any(), any(), captor.capture());
         assertThat(captor.getValue().getPageSize()).isEqualTo(50);
         assertThat(captor.getValue().getPageNumber()).isZero();
     }
 
     @Test
     void anUnknownSortFieldFallsBackToTheDefaultInsteadOfErroring() throws Exception {
-        when(portfolioItemService.search(any(), any(), any(), any(Pageable.class)))
+        when(portfolioItemService.search(any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0, true));
 
         mockMvc.perform(get("/api/portfolio").with(as(3L, Role.ADMIN)).param("sortBy", "'; DROP TABLE portfolio_items--"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(portfolioItemService).search(any(), any(), any(), captor.capture());
+        verify(portfolioItemService).search(any(), any(), any(), any(), captor.capture());
         assertThat(captor.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "createdAt"));
     }
 
