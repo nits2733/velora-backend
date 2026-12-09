@@ -54,7 +54,7 @@ class CategoryControllerWebTest {
     @Test
     void listIsPublicAndReturnsNestedSubcategories() throws Exception {
         CategoryResponse child = stub(3L, "Modular", 1L, List.of());
-        when(categoryService.getAllCategories()).thenReturn(List.of(stub(1L, "Kitchen", null, List.of(child))));
+        when(categoryService.getAllCategories(false)).thenReturn(List.of(stub(1L, "Kitchen", null, List.of(child))));
 
         mockMvc.perform(get("/api/categories"))
                 .andExpect(status().isOk())

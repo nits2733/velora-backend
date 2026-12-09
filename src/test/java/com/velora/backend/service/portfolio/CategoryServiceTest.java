@@ -70,7 +70,7 @@ class CategoryServiceTest {
     void getAllCategoriesReturnsTopLevelOnlyWithNestedSubcategories() {
         when(categoryRepository.findByParentIsNull()).thenReturn(List.of(kitchen, plumbing));
 
-        List<CategoryResponse> result = categoryService.getAllCategories();
+        List<CategoryResponse> result = categoryService.getAllCategories(false);
 
         assertThat(result).hasSize(2);
         CategoryResponse kitchenDto = result.get(0);

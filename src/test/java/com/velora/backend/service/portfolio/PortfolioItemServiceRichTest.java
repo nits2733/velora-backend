@@ -127,6 +127,25 @@ class PortfolioItemServiceRichTest {
     }
 
     @Test
+    void theCustomerFacingFieldsAreSavedAndClearedByAReplacement() {
+        service.create(3L, new SavePortfolioItemRequest("Curated", null, 8L, null, null, null, PortfolioStatus.ACTIVE,
+                List.of("https://img/1.jpg"), List.of("Japandi"), null, null, null, null, null, null,
+                2, "  Spa Ensuite  ", new BigDecimal("1.333")));
+        PortfolioItem item = savedItem();
+        assertThat(item.getDisplayOrder()).isEqualTo(2);
+        assertThat(item.getBadge()).as("trimmed").isEqualTo("Spa Ensuite");
+        assertThat(item.getCoverAspectRatio()).isEqualByComparingTo("1.333");
+
+        when(portfolioItemRepository.findById(50L)).thenReturn(Optional.of(item));
+        item.setId(50L);
+        service.updateAsAdmin(50L, null, new SavePortfolioItemRequest("Curated", null, 8L, null, null, null));
+
+        assertThat(item.getDisplayOrder()).as("a replacement without them clears them").isNull();
+        assertThat(item.getBadge()).isNull();
+        assertThat(item.getCoverAspectRatio()).isNull();
+    }
+
+    @Test
     void aClientThatOnlyKnowsTheOldFieldsStillWorks() {
         service.create(3L, new SavePortfolioItemRequest("Old style", "d", 8L, "  https://img/cover.jpg ", " Japandi ",
                 new BigDecimal("1000")));

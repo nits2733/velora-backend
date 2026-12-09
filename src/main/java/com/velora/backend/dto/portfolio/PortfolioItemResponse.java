@@ -33,6 +33,21 @@ public record PortfolioItemResponse(
         String materials,
         Instant updatedAt,
         long bookingRefCount,
-        long activeBookingRefCount
+        long activeBookingRefCount,
+        Integer displayOrder,
+        String badge,
+        BigDecimal coverAspectRatio
 ) {
+
+    /** The shape before display order, badge and aspect ratio existed. */
+    public PortfolioItemResponse(Long id, String title, String description, CategoryResponse category,
+                                 Long professionalId, String professionalName, String coverImageUrl,
+                                 BigDecimal priceEstimate, String styleTag, Instant createdAt, PortfolioStatus status,
+                                 List<String> images, List<String> styleTags, BigDecimal areaSqft,
+                                 String projectDuration, String roomSize, BigDecimal budgetMin, BigDecimal budgetMax,
+                                 String materials, Instant updatedAt, long bookingRefCount, long activeBookingRefCount) {
+        this(id, title, description, category, professionalId, professionalName, coverImageUrl, priceEstimate,
+                styleTag, createdAt, status, images, styleTags, areaSqft, projectDuration, roomSize, budgetMin,
+                budgetMax, materials, updatedAt, bookingRefCount, activeBookingRefCount, null, null, null);
+    }
 }

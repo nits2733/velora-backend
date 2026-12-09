@@ -10,6 +10,8 @@ import com.velora.backend.entity.booking.BookingInspirationImage;
 import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.booking.BookingTimelineEvent;
 import com.velora.backend.entity.portfolio.Category;
+import com.velora.backend.entity.portfolio.PortfolioItem;
+import com.velora.backend.entity.portfolio.PortfolioStatus;
 import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.entity.booking.RequestType;
@@ -26,6 +28,7 @@ import com.velora.backend.repository.booking.BookingRepository;
 import com.velora.backend.repository.booking.BookingSpecifications;
 import com.velora.backend.repository.booking.BookingTimelineEventRepository;
 import com.velora.backend.repository.portfolio.CategoryRepository;
+import com.velora.backend.repository.portfolio.PortfolioItemRepository;
 import com.velora.backend.repository.quotation.QuotationRepository;
 import com.velora.backend.repository.review.ReviewRepository;
 import com.velora.backend.repository.user.UserRepository;
@@ -69,6 +72,7 @@ public class BookingService {
     private final BookingEventRecorder eventRecorder;
     private final QuotationRepository quotationRepository;
     private final ReviewRepository reviewRepository;
+    private final PortfolioItemRepository portfolioItemRepository;
 
     @Transactional
     public BookingResponse createBooking(Long customerId, BookingRequest request) {
@@ -97,9 +101,21 @@ public class BookingService {
             }
         }
 
+        if (category != null && (!category.isActive() || !category.getRoot().isActive())) {
+            throw new IllegalArgumentException("This service is not available right now");
+        }
+
+        PortfolioItem design = null;
+        if (request.portfolioItemId() != null) {
+            design = portfolioItemRepository.findById(request.portfolioItemId())
+                    .filter(item -> item.getStatus() == PortfolioStatus.ACTIVE)
+                    .orElseThrow(() -> new ResourceNotFoundException("Design not found: " + request.portfolioItemId()));
+        }
+
         Booking booking = Booking.builder()
                 .customer(customer)
                 .category(category)
+                .portfolioItem(design)
                 .requestType(request.requestType())
                 .preferredStyle(request.preferredStyle())
                 .budgetMin(request.budgetMin())

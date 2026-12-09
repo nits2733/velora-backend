@@ -19,7 +19,8 @@ import java.util.List;
  * categoryId/preferredStyle/budgetMin/budgetMax/location feed
  * ProfessionalMatchingService's scoring and are required for INDIVIDUAL_SERVICE.
  * inspirationImageUrls are optional moodboard/reference photos uploaded via
- * POST /api/uploads beforehand.
+ * POST /api/uploads beforehand. portfolioItemId is the design the customer picked in Explore (optional): the admin
+ * sees it on the request, and it must be an ACTIVE design.
  */
 public record BookingRequest(
         @NotNull RequestType requestType,
@@ -32,6 +33,16 @@ public record BookingRequest(
         BookingTimeline preferredTimeline,
         @Size(max = 150) String location,
         List<@Size(max = 1000) String> inspirationImageUrls,
-        Boolean urgent
+        Boolean urgent,
+        Long portfolioItemId
 ) {
+
+    /** The shape before a request could point at a design. */
+    public BookingRequest(RequestType requestType, Instant scheduledAt, String notes, Long categoryId,
+                          String preferredStyle, BigDecimal budgetMin, BigDecimal budgetMax,
+                          BookingTimeline preferredTimeline, String location, List<String> inspirationImageUrls,
+                          Boolean urgent) {
+        this(requestType, scheduledAt, notes, categoryId, preferredStyle, budgetMin, budgetMax, preferredTimeline,
+                location, inspirationImageUrls, urgent, null);
+    }
 }

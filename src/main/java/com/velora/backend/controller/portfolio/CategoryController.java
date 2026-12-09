@@ -4,6 +4,8 @@ import com.velora.backend.dto.portfolio.CategoryResponse;
 import com.velora.backend.dto.portfolio.CreateCategoryRequest;
 import com.velora.backend.dto.portfolio.UpdateCategoryImageRequest;
 import com.velora.backend.dto.portfolio.UpdateCategoryRequest;
+import com.velora.backend.entity.user.Role;
+import com.velora.backend.security.UserPrincipal;
 import com.velora.backend.service.portfolio.CategoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -12,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -19,6 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -33,9 +37,14 @@ public class CategoryController {
     private final CategoryService categoryService;
 
     @GetMapping
-    @Operation(summary = "List all design categories")
-    public ResponseEntity<List<CategoryResponse>> getAll() {
-        return ResponseEntity.ok(categoryService.getAllCategories());
+    @Operation(summary = "The service catalogue in display order, with how each is presented (icon, blurb, scope, typical "
+            + "jobs, browse group). Public; customers get only categories that are switched on. includeInactive=true "
+            + "also returns hidden ones, for an admin only")
+    public ResponseEntity<List<CategoryResponse>> getAll(
+            @RequestParam(defaultValue = "false") boolean includeInactive,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        boolean admin = principal != null && principal.getRole() == Role.ADMIN;
+        return ResponseEntity.ok(categoryService.getAllCategories(includeInactive && admin));
     }
 
     @PostMapping

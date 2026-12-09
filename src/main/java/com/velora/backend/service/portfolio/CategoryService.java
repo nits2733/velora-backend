@@ -11,6 +11,7 @@ import com.velora.backend.mapper.portfolio.PortfolioItemMapper;
 import com.velora.backend.repository.booking.BookingRepository;
 import com.velora.backend.repository.portfolio.CategoryRepository;
 import com.velora.backend.repository.portfolio.PortfolioItemRepository;
+import com.velora.backend.util.Text;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -28,22 +29,31 @@ public class CategoryService {
     private final PortfolioItemRepository portfolioItemRepository;
     private final PortfolioItemMapper portfolioItemMapper;
 
-    @Cacheable("categories")
+    /**
+     * Top-level categories with their subcategories, in display order. Customers get only what is switched on;
+     * the admin can ask for everything. A hidden parent hides its whole subtree.
+     */
+    @Cacheable(value = "categories", key = "#includeInactive")
     @Transactional(readOnly = true)
-    public List<CategoryResponse> getAllCategories() {
+    public List<CategoryResponse> getAllCategories(boolean includeInactive) {
         return categoryRepository.findByParentIsNull().stream()
-                .map(portfolioItemMapper::toCategoryTreeResponse)
+                .filter(category -> includeInactive || category.isActive())
+                .sorted(PortfolioItemMapper.DISPLAY_ORDER)
+                .map(category -> portfolioItemMapper.toCategoryTreeResponse(category, includeInactive))
                 .toList();
     }
 
-    @CacheEvict(value = "categories", allEntries = true)
+    @CacheEvict(value = {"categories", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public CategoryResponse createCategory(CreateCategoryRequest request) {
         Category category = Category.builder()
                 .name(request.name().trim())
                 .description(request.description())
                 .imageUrl(request.imageUrl())
+                .active(request.active() == null || request.active())
                 .build();
+        applyPresentation(category, request.displayOrder(), request.icon(), request.blurb(), request.scope(),
+                request.browseGroup(), request.typicalJobs());
         if (request.parentId() == null) {
             if (request.serviceGroup() == null) {
                 throw new IllegalArgumentException("serviceGroup is required for a top-level category");
@@ -64,7 +74,7 @@ public class CategoryService {
     }
 
     // portfolioSearch pages embed the category name, so a rename/re-parent must evict them too
-    @CacheEvict(value = {"categories", "portfolioSearch"}, allEntries = true)
+    @CacheEvict(value = {"categories", "portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public CategoryResponse updateCategory(Long id, UpdateCategoryRequest request) {
         Category category = findOrThrow(id);
@@ -102,10 +112,15 @@ public class CategoryService {
         if (request.imageUrl() != null) {
             category.setImageUrl(request.imageUrl());
         }
+        if (request.active() != null) {
+            category.setActive(request.active());
+        }
+        applyPresentation(category, request.displayOrder(), request.icon(), request.blurb(), request.scope(),
+                request.browseGroup(), request.typicalJobs());
         return portfolioItemMapper.toCategoryResponse(categoryRepository.save(category));
     }
 
-    @CacheEvict(value = "categories", allEntries = true)
+    @CacheEvict(value = {"categories", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public void deleteCategory(Long id) {
         Category category = findOrThrow(id);
@@ -121,12 +136,27 @@ public class CategoryService {
         categoryRepository.delete(category);
     }
 
-    @CacheEvict(value = "categories", allEntries = true)
+    @CacheEvict(value = {"categories", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public CategoryResponse updateImage(Long categoryId, String imageUrl) {
         Category category = findOrThrow(categoryId);
         category.setImageUrl(imageUrl);
         return portfolioItemMapper.toCategoryResponse(categoryRepository.save(category));
+    }
+
+    /** Replaces how the customer app presents the category; blanks are stored as nothing. */
+    private static void applyPresentation(Category category, Integer displayOrder, String icon, String blurb,
+                                          String scope, String browseGroup, List<String> typicalJobs) {
+        category.setDisplayOrder(displayOrder);
+        category.setIcon(Text.trimToNull(icon));
+        category.setBlurb(Text.trimToNull(blurb));
+        category.setScope(Text.trimToNull(scope));
+        category.setBrowseGroup(Text.trimToNull(browseGroup));
+        category.getTypicalJobs().clear();
+        if (typicalJobs != null) {
+            typicalJobs.stream().map(Text::trimToNull).filter(java.util.Objects::nonNull).distinct()
+                    .forEach(category.getTypicalJobs()::add);
+        }
     }
 
     private Category findOrThrow(Long id) {

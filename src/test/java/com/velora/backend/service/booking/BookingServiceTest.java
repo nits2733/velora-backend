@@ -56,6 +56,8 @@ import static org.mockito.Mockito.when;
 class BookingServiceTest {
 
     @Mock
+    private com.velora.backend.repository.portfolio.PortfolioItemRepository portfolioItemRepository;
+    @Mock
     private BookingRepository bookingRepository;
     @Mock
     private UserRepository userRepository;
@@ -83,7 +85,7 @@ class BookingServiceTest {
     void setUp() {
         bookingService = new BookingService(bookingRepository, userRepository,
                 categoryRepository, inspirationImageRepository, timelineEventRepository, bookingMapper, eventRecorder,
-                quotationRepository, reviewRepository);
+                quotationRepository, reviewRepository, portfolioItemRepository);
 
         customer = User.builder().id(1L).email("customer@velora.test").fullName("Cust").role(Role.CUSTOMER).build();
         professional = User.builder().id(2L).email("professional@velora.test").fullName("Pro").role(Role.PROFESSIONAL).build();

@@ -26,6 +26,9 @@ public record PortfolioListItemResponse(
         long bookingRefCount,
         long activeBookingRefCount,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        Integer displayOrder,
+        String badge,
+        BigDecimal coverAspectRatio
 ) {
 }

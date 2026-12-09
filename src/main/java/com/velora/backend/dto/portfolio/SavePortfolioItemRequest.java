@@ -1,7 +1,10 @@
 package com.velora.backend.dto.portfolio;
 
 import com.velora.backend.entity.portfolio.PortfolioStatus;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -39,13 +42,26 @@ public record SavePortfolioItemRequest(
         @Size(max = 60) String roomSize,
         @DecimalMin("0") BigDecimal budgetMin,
         @DecimalMin("0") BigDecimal budgetMax,
-        @Size(max = 2000) String materials
+        @Size(max = 2000) String materials,
+        @Min(0) @Max(9999) Integer displayOrder,
+        @Size(max = 40) String badge,
+        @DecimalMin("0.1") @DecimalMax("10") BigDecimal coverAspectRatio
 ) {
+
+    /** The shape before the customer-facing fields (order, badge, aspect ratio) existed. */
+    public SavePortfolioItemRequest(String title, String description, Long categoryId, String coverImageUrl,
+                                    String styleTag, BigDecimal priceEstimate, PortfolioStatus status,
+                                    List<String> images, List<String> styleTags, BigDecimal areaSqft,
+                                    String projectDuration, String roomSize, BigDecimal budgetMin,
+                                    BigDecimal budgetMax, String materials) {
+        this(title, description, categoryId, coverImageUrl, styleTag, priceEstimate, status, images, styleTags,
+                areaSqft, projectDuration, roomSize, budgetMin, budgetMax, materials, null, null, null);
+    }
 
     /** The shape every client used before galleries, tags, drafts and project details existed. */
     public SavePortfolioItemRequest(String title, String description, Long categoryId, String coverImageUrl,
                                     String styleTag, BigDecimal priceEstimate) {
         this(title, description, categoryId, coverImageUrl, styleTag, priceEstimate,
-                null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null);
     }
 }

@@ -38,6 +38,7 @@ public class SecurityConfig {
      */
     private static final String[] PUBLIC_GET_ENDPOINTS = {
             "/api/categories/**",
+            "/api/explore/**",
             "/files/**"
     };
 

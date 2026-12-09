@@ -196,7 +196,7 @@ public class PortfolioItemService {
      * An admin adding an item. The professional is optional - there may not be one to credit - and when given must
      * be a real professional.
      */
-    @CacheEvict(value = "portfolioSearch", allEntries = true)
+    @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public PortfolioItemResponse createAsAdmin(Long professionalId, SavePortfolioItemRequest request) {
         User owner = professionalId == null ? null : loadProfessional(professionalId);
@@ -209,7 +209,7 @@ public class PortfolioItemService {
      * Full replacement, so the professional comes from the request too ({@code professionalId}): leaving it off
      * detaches the item from whoever it was credited to, and naming one credits that professional instead.
      */
-    @CacheEvict(value = "portfolioSearch", allEntries = true)
+    @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public PortfolioItemResponse updateAsAdmin(Long itemId, Long professionalId, SavePortfolioItemRequest request) {
         PortfolioItem item = findItem(itemId);
@@ -226,13 +226,13 @@ public class PortfolioItemService {
         return owner;
     }
 
-    @CacheEvict(value = "portfolioSearch", allEntries = true)
+    @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public void deleteAsAdmin(Long itemId) {
         removeItem(findItem(itemId));
     }
 
-    @CacheEvict(value = "portfolioSearch", allEntries = true)
+    @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public PortfolioItemResponse create(Long professionalId, SavePortfolioItemRequest request) {
         User professional = userRepository.findById(professionalId)
@@ -249,7 +249,7 @@ public class PortfolioItemService {
      * interior-design details when none of their fields is supplied this time. {@code status} alone is kept
      * when omitted.
      */
-    @CacheEvict(value = "portfolioSearch", allEntries = true)
+    @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public PortfolioItemResponse update(Long professionalId, Long itemId, SavePortfolioItemRequest request) {
         return applyUpdate(loadOwnItem(professionalId, itemId), request);
@@ -265,7 +265,7 @@ public class PortfolioItemService {
      * the customer was interested in, and that reference is part of the booking's own history, so the item
      * outlives the professional's wish to remove it.
      */
-    @CacheEvict(value = "portfolioSearch", allEntries = true)
+    @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public void delete(Long professionalId, Long itemId) {
         removeItem(loadOwnItem(professionalId, itemId));
@@ -316,6 +316,10 @@ public class PortfolioItemService {
         } else if (creating) {
             item.setStatus(PortfolioStatus.ACTIVE);
         }
+
+        item.setDisplayOrder(request.displayOrder());
+        item.setBadge(Text.trimToNull(request.badge()));
+        item.setCoverAspectRatio(request.coverAspectRatio());
 
         List<String> images = imagesFrom(request);
         item.getImages().clear();

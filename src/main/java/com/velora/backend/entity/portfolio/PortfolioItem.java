@@ -27,6 +27,7 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -77,6 +78,26 @@ public class PortfolioItem {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private PortfolioStatus status = PortfolioStatus.ACTIVE;
+
+    /** Curated order in the customer app: lower first, items without one come after, newest first. */
+    @Column(name = "display_order")
+    private Integer displayOrder;
+
+    /**
+     * What the customer-facing list sorts by: the display order, with "no order" counting as last. Computed by the
+     * database so the ordering is the same everywhere - sorting a nullable column leaves nulls first or last
+     * depending on the database.
+     */
+    @org.hibernate.annotations.Formula("coalesce(display_order, 2147483647)")
+    private int curatedRank;
+
+    /** Short label drawn on the image in the customer app, e.g. "Spa Ensuite". */
+    @Column(length = 40)
+    private String badge;
+
+    /** Cover width divided by height, so a grid can reserve the right space before the image loads. */
+    @Column(name = "cover_aspect_ratio", precision = 6, scale = 3)
+    private BigDecimal coverAspectRatio;
 
     /** The gallery, in display order. {@link #coverImageUrl} always mirrors the first one. */
     @Builder.Default

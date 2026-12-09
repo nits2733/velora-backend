@@ -202,6 +202,80 @@ class PortfolioQueriesJpaTest {
         assertThat(bookingRepository.referencedPortfolioItemIds()).containsExactlyInAnyOrder(popular.getId(), past.getId());
     }
 
+    // --- what the customer app reads ---------------------------------------------------------------------
+
+    private Category child(String name, Category parent) {
+        return em.persist(Category.builder().name(name).serviceGroup(ServiceGroup.HOME_PROJECT).parent(parent).build());
+    }
+
+    private List<String> customerSees(Specification<PortfolioItem> extra, Sort sort) {
+        em.flush();
+        em.clear();
+        Specification<PortfolioItem> spec = Specification
+                .where(PortfolioItemSpecifications.hasStatus(PortfolioStatus.ACTIVE))
+                .and(PortfolioItemSpecifications.inVisibleCategory())
+                .and(extra);
+        return portfolioItemRepository.findAll(spec, PageRequest.of(0, 50, sort)).map(PortfolioItem::getTitle).getContent();
+    }
+
+    @Test
+    void aCategoryFilterAlsoFindsDesignsFiledUnderItsSubcategories() {
+        Category island = child("Island Kitchen", kitchen);
+        item("Plain Kitchen", null, kitchen, PortfolioStatus.ACTIVE, "1", "A");
+        item("Island Design", null, island, PortfolioStatus.ACTIVE, "2", "A");
+        item("Bedroom Design", null, bedroom, PortfolioStatus.ACTIVE, "3", "A");
+
+        assertThat(customerSees(PortfolioItemSpecifications.inCategoryFamily(kitchen.getId()), Sort.by("title")))
+                .containsExactly("Island Design", "Plain Kitchen");
+        assertThat(customerSees(PortfolioItemSpecifications.inCategoryFamily(island.getId()), Sort.by("title")))
+                .containsExactly("Island Design");
+        assertThat(customerSees(PortfolioItemSpecifications.inCategoryFamily(null), Sort.by("title"))).hasSize(3);
+    }
+
+    @Test
+    void aHiddenCategoryOrAHiddenParentTakesItsDesignsOutOfTheCustomersView() {
+        Category hiddenRoot = em.persist(Category.builder().name("Hidden Room").serviceGroup(ServiceGroup.HOME_PROJECT).active(false).build());
+        Category underHidden = child("Under Hidden", hiddenRoot);
+        Category hiddenChild = em.persist(Category.builder().name("Hidden Child").serviceGroup(ServiceGroup.HOME_PROJECT)
+                .parent(kitchen).active(false).build());
+        item("Visible", null, kitchen, PortfolioStatus.ACTIVE, "1", "A");
+        item("In Hidden Room", null, hiddenRoot, PortfolioStatus.ACTIVE, "1", "A");
+        item("Under Hidden Parent", null, underHidden, PortfolioStatus.ACTIVE, "1", "A");
+        item("In Hidden Child", null, hiddenChild, PortfolioStatus.ACTIVE, "1", "A");
+        item("Draft", null, kitchen, PortfolioStatus.DRAFT, "1", "A");
+
+        assertThat(customerSees(null, Sort.by("title"))).containsExactly("Visible");
+    }
+
+    @Test
+    void curatedOrderPutsOrderedDesignsFirstThenTheRestNewestFirstWithNullsLast() throws Exception {
+        PortfolioItem second = item("Second", null, kitchen, PortfolioStatus.ACTIVE, "1", "A");
+        second.setDisplayOrder(2);
+        PortfolioItem first = item("First", null, kitchen, PortfolioStatus.ACTIVE, "1", "A");
+        first.setDisplayOrder(1);
+        PortfolioItem unorderedOlder = item("Unordered Older", null, kitchen, PortfolioStatus.ACTIVE, "1", "A");
+        em.flush();
+        Thread.sleep(15);   // a later created_at, so "newest first" has something to order by
+        item("Unordered Newer", null, kitchen, PortfolioStatus.ACTIVE, "1", "A");
+
+        Sort curated = Sort.by(Sort.Order.asc("curatedRank")).and(Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+
+        assertThat(customerSees(null, curated)).containsExactly("First", "Second", "Unordered Newer", "Unordered Older");
+        assertThat(unorderedOlder.getId()).isNotNull();
+    }
+
+    @Test
+    void textSearchFindsTitleDescriptionAndStyleButNotInternalIds() {
+        PortfolioItem japandi = item("Calm Retreat", null, kitchen, PortfolioStatus.ACTIVE, "1", "Japandi");
+        item("Other", null, kitchen, PortfolioStatus.ACTIVE, "1", "Industrial");
+
+        assertThat(customerSees(PortfolioItemSpecifications.matchesText("retreat"), Sort.by("title"))).containsExactly("Calm Retreat");
+        assertThat(customerSees(PortfolioItemSpecifications.matchesText("JAPANDI"), Sort.by("title"))).containsExactly("Calm Retreat");
+        assertThat(customerSees(PortfolioItemSpecifications.matchesText("desc of other"), Sort.by("title"))).containsExactly("Other");
+        assertThat(customerSees(PortfolioItemSpecifications.matchesText("PRT-" + japandi.getId()), Sort.by("title")))
+                .as("a customer cannot look designs up by internal id").isEmpty();
+    }
+
     @Test
     void anItemWithNoProfessionalIsStillListedFilteredAndCounted() {
         item("Credited", owner, kitchen, PortfolioStatus.ACTIVE, "100", "Japandi");

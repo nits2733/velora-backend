@@ -11,23 +11,47 @@ import com.velora.backend.entity.portfolio.PortfolioItemImage;
 import com.velora.backend.entity.portfolio.PortfolioItemStyleTag;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 @Component
 public class PortfolioItemMapper {
 
     public CategoryResponse toCategoryResponse(Category category) {
-        return new CategoryResponse(category.getId(), category.getName(), category.getDescription(),
-                category.getServiceGroup(), category.getImageUrl(),
-                category.getParent() != null ? category.getParent().getId() : null, List.of());
+        return categoryResponse(category, List.of());
     }
 
     public CategoryResponse toCategoryTreeResponse(Category category) {
+        return toCategoryTreeResponse(category, true);
+    }
+
+    /**
+     * A category with its subcategories, in display order. Hidden subcategories are left out unless
+     * {@code includeInactive} - the admin sees everything, customers only what is switched on.
+     */
+    public CategoryResponse toCategoryTreeResponse(Category category, boolean includeInactive) {
         List<CategoryResponse> children = category.getSubcategories() == null ? List.of()
-                : category.getSubcategories().stream().map(this::toCategoryResponse).toList();
+                : category.getSubcategories().stream()
+                        .filter(child -> includeInactive || child.isActive())
+                        .sorted(DISPLAY_ORDER)
+                        .map(this::toCategoryResponse)
+                        .toList();
+        return categoryResponse(category, children);
+    }
+
+    /** Lower display order first, categories without one after, then by name. */
+    public static final Comparator<Category> DISPLAY_ORDER = Comparator
+            .comparing(Category::getDisplayOrder, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(category -> category.getName().toLowerCase(Locale.ROOT));
+
+    private CategoryResponse categoryResponse(Category category, List<CategoryResponse> children) {
         return new CategoryResponse(category.getId(), category.getName(), category.getDescription(),
                 category.getServiceGroup(), category.getImageUrl(),
-                category.getParent() != null ? category.getParent().getId() : null, children);
+                category.getParent() != null ? category.getParent().getId() : null, children,
+                category.isActive(), category.getDisplayOrder(), category.getIcon(), category.getBlurb(),
+                category.getScope(), category.getBrowseGroup(),
+                category.getTypicalJobs() == null ? List.of() : List.copyOf(category.getTypicalJobs()));
     }
 
     /** The compact form embedded in a booking; deliberately without owner, counts or status. */
@@ -62,7 +86,10 @@ public class PortfolioItemMapper {
                 bookingRefCount,
                 activeBookingRefCount,
                 item.getCreatedAt(),
-                item.getUpdatedAt()
+                item.getUpdatedAt(),
+                item.getDisplayOrder(),
+                item.getBadge(),
+                item.getCoverAspectRatio()
         );
     }
 
@@ -94,7 +121,10 @@ public class PortfolioItemMapper {
                 details != null ? details.getMaterials() : null,
                 item.getUpdatedAt(),
                 bookingRefCount,
-                activeBookingRefCount
+                activeBookingRefCount,
+                item.getDisplayOrder(),
+                item.getBadge(),
+                item.getCoverAspectRatio()
         );
     }
 

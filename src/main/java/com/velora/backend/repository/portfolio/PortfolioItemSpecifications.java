@@ -52,6 +52,43 @@ public final class PortfolioItemSpecifications {
         };
     }
 
+    /**
+     * The category itself or anything directly under it, so choosing a room also finds designs filed under its
+     * subcategories (categories have at most two levels).
+     */
+    public static Specification<PortfolioItem> inCategoryFamily(Long categoryId) {
+        return (root, query, cb) -> {
+            if (categoryId == null) {
+                return null;
+            }
+            var category = root.get("category");
+            return cb.or(cb.equal(category.get("id"), categoryId), cb.equal(category.get("parent").get("id"), categoryId));
+        };
+    }
+
+    /** The category, and its parent if it has one, are both switched on. A hidden category hides its designs. */
+    public static Specification<PortfolioItem> inVisibleCategory() {
+        return (root, query, cb) -> {
+            var category = root.join("category");
+            var parent = category.join("parent", jakarta.persistence.criteria.JoinType.LEFT);
+            return cb.and(cb.isTrue(category.get("active")), cb.or(cb.isNull(parent.get("id")), cb.isTrue(parent.get("active"))));
+        };
+    }
+
+    /** Title, description or a style label - what a customer can type into a search box. */
+    public static Specification<PortfolioItem> matchesText(String search) {
+        return (root, query, cb) -> {
+            if (search == null || search.isBlank()) {
+                return null;
+            }
+            String pattern = "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+            return cb.or(
+                    cb.like(cb.lower(root.get("title")), pattern),
+                    cb.like(cb.lower(root.get("description")), pattern),
+                    cb.exists(styleSubquery(root, query, cb, tag -> cb.like(cb.lower(tag.get("tag")), pattern))));
+        };
+    }
+
     /** Title, description, a style label, or a reference such as {@code PRT-108} / a bare id. */
     public static Specification<PortfolioItem> matchesSearch(String search) {
         return (root, query, cb) -> {
