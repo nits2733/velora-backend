@@ -61,8 +61,9 @@ public class PortfolioItem {
     @JoinColumn(name = "category_id", nullable = false)
     private Category category;
 
+    /** Optional: the professional this work is credited to. Null when it is not attributed to anyone. */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "professional_id", nullable = false)
+    @JoinColumn(name = "professional_id")
     private User professional;
 
     @Column(name = "cover_image_url", length = 1000)

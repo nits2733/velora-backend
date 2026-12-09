@@ -186,7 +186,7 @@ class PortfolioItemServiceRichTest {
         PortfolioItem item = existing(20L, "Old", PortfolioStatus.DRAFT, "Old Style");
         item.getImages().add(PortfolioItemImage.builder().portfolioItem(item).imageUrl("https://old.jpg").sortOrder(0).build());
 
-        service.updateAsAdmin(20L, new SavePortfolioItemRequest("New", "d", 8L, null, null, null, null,
+        service.updateAsAdmin(20L, null, new SavePortfolioItemRequest("New", "d", 8L, null, null, null, null,
                 List.of("https://new1.jpg", "https://new2.jpg"), List.of("Japandi"), null, null, null, null, null, null));
 
         assertThat(item.getTitle()).isEqualTo("New");
@@ -201,7 +201,7 @@ class PortfolioItemServiceRichTest {
         PortfolioItem item = existing(21L, "Draft", PortfolioStatus.DRAFT);
         item.setInteriorDesignDetails(InteriorDesignDetails.builder().portfolioItem(item).priceEstimate(new BigDecimal("5")).build());
 
-        service.updateAsAdmin(21L, new SavePortfolioItemRequest("Draft", null, 8L, null, null, null,
+        service.updateAsAdmin(21L, null, new SavePortfolioItemRequest("Draft", null, 8L, null, null, null,
                 PortfolioStatus.ACTIVE, null, null, null, null, null, null, null, null));
 
         assertThat(item.getStatus()).isEqualTo(PortfolioStatus.ACTIVE);

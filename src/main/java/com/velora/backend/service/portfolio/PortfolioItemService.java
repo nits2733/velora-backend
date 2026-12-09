@@ -192,25 +192,38 @@ public class PortfolioItemService {
         return result;
     }
 
-    /** An admin adding work on a professional's behalf; the owner must be a real professional. */
+    /**
+     * An admin adding an item. The professional is optional - there may not be one to credit - and when given must
+     * be a real professional.
+     */
     @CacheEvict(value = "portfolioSearch", allEntries = true)
     @Transactional
     public PortfolioItemResponse createAsAdmin(Long professionalId, SavePortfolioItemRequest request) {
-        if (professionalId == null) {
-            throw new IllegalArgumentException("professionalId is required when an admin creates a portfolio item");
-        }
+        User owner = professionalId == null ? null : loadProfessional(professionalId);
+        PortfolioItem item = PortfolioItem.builder().professional(owner).build();
+        applyContent(item, request, true);
+        return portfolioItemMapper.toResponse(portfolioItemRepository.save(item), 0, 0);
+    }
+
+    /**
+     * Full replacement, so the professional comes from the request too ({@code professionalId}): leaving it off
+     * detaches the item from whoever it was credited to, and naming one credits that professional instead.
+     */
+    @CacheEvict(value = "portfolioSearch", allEntries = true)
+    @Transactional
+    public PortfolioItemResponse updateAsAdmin(Long itemId, Long professionalId, SavePortfolioItemRequest request) {
+        PortfolioItem item = findItem(itemId);
+        item.setProfessional(professionalId == null ? null : loadProfessional(professionalId));
+        return applyUpdate(item, request);
+    }
+
+    private User loadProfessional(Long professionalId) {
         User owner = userRepository.findById(professionalId)
                 .orElseThrow(() -> new ResourceNotFoundException("Professional not found: " + professionalId));
         if (owner.getRole() != Role.PROFESSIONAL) {
             throw new IllegalArgumentException("Selected user is not a professional");
         }
-        return create(professionalId, request);
-    }
-
-    @CacheEvict(value = "portfolioSearch", allEntries = true)
-    @Transactional
-    public PortfolioItemResponse updateAsAdmin(Long itemId, SavePortfolioItemRequest request) {
-        return applyUpdate(findItem(itemId), request);
+        return owner;
     }
 
     @CacheEvict(value = "portfolioSearch", allEntries = true)
@@ -275,7 +288,7 @@ public class PortfolioItemService {
     private PortfolioItem loadOwnItem(Long professionalId, Long itemId) {
         PortfolioItem item = findItem(itemId);
 
-        if (!item.getProfessional().getId().equals(professionalId)) {
+        if (item.getProfessional() == null || !item.getProfessional().getId().equals(professionalId)) {
             throw new UnauthorizedActionException("You can only modify your own portfolio items");
         }
 

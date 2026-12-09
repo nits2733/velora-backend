@@ -6,7 +6,9 @@ import com.velora.backend.entity.portfolio.PortfolioItem;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
 import com.velora.backend.exception.InvalidStateTransitionException;
+import com.velora.backend.dto.portfolio.PortfolioItemResponse;
 import com.velora.backend.exception.ResourceNotFoundException;
+import com.velora.backend.exception.UnauthorizedActionException;
 import com.velora.backend.mapper.portfolio.PortfolioItemMapper;
 import com.velora.backend.repository.booking.BookingRepository;
 import com.velora.backend.repository.portfolio.CategoryRepository;
@@ -64,12 +66,59 @@ class PortfolioItemServiceAdminTest {
     }
 
     @Test
-    void createAsAdmin_needsAProfessionalId() {
-        assertThatThrownBy(() -> service.createAsAdmin(null, request))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("professionalId");
+    void createAsAdmin_theProfessionalIsOptionalSoAnItemCanHaveNoOwner() {
+        when(categoryRepository.findById(8L)).thenReturn(Optional.of(category));
+        when(portfolioItemRepository.save(any(PortfolioItem.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PortfolioItemResponse response = service.createAsAdmin(null, request);
+
+        ArgumentCaptor<PortfolioItem> saved = ArgumentCaptor.forClass(PortfolioItem.class);
+        verify(portfolioItemRepository).save(saved.capture());
+        assertThat(saved.getValue().getProfessional()).isNull();
+        assertThat(response.professionalId()).isNull();
+        assertThat(response.professionalName()).isNull();
+        verify(userRepository, never()).findById(any());
+    }
+
+    @Test
+    void updateAsAdmin_canAddChangeAndRemoveTheProfessional() {
+        PortfolioItem item = PortfolioItem.builder().id(20L).title("Old").category(category).build();
+        when(portfolioItemRepository.findById(20L)).thenReturn(Optional.of(item));
+        when(categoryRepository.findById(8L)).thenReturn(Optional.of(category));
+        when(userRepository.findById(3L)).thenReturn(Optional.of(owner));
+        when(portfolioItemRepository.save(item)).thenReturn(item);
+
+        service.updateAsAdmin(20L, 3L, request);
+        assertThat(item.getProfessional()).as("added").isSameAs(owner);
+
+        service.updateAsAdmin(20L, null, request);
+        assertThat(item.getProfessional()).as("removed: a replacement without a professional").isNull();
+    }
+
+    @Test
+    void updateAsAdmin_aNamedOwnerMustBeARealProfessional() {
+        PortfolioItem item = PortfolioItem.builder().id(20L).title("Old").category(category).build();
+        when(portfolioItemRepository.findById(20L)).thenReturn(Optional.of(item));
+        when(userRepository.findById(5L)).thenReturn(Optional.of(
+                User.builder().id(5L).fullName("Customer").role(Role.CUSTOMER).build()));
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.updateAsAdmin(20L, 5L, request))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("not a professional");
+        assertThatThrownBy(() -> service.updateAsAdmin(20L, 99L, request))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void aProfessionalCannotEditOrDeleteAnItemThatHasNoOwner() {
+        PortfolioItem unowned = PortfolioItem.builder().id(30L).title("Unowned").category(category).build();
+        when(portfolioItemRepository.findById(30L)).thenReturn(Optional.of(unowned));
+
+        assertThatThrownBy(() -> service.update(3L, 30L, request)).isInstanceOf(UnauthorizedActionException.class);
+        assertThatThrownBy(() -> service.delete(3L, 30L)).isInstanceOf(UnauthorizedActionException.class);
 
         verify(portfolioItemRepository, never()).save(any());
+        verify(portfolioItemRepository, never()).delete(any(PortfolioItem.class));
     }
 
     @Test
@@ -95,9 +144,10 @@ class PortfolioItemServiceAdminTest {
         PortfolioItem item = PortfolioItem.builder().id(20L).professional(owner).title("Old").category(category).build();
         when(portfolioItemRepository.findById(20L)).thenReturn(Optional.of(item));
         when(categoryRepository.findById(8L)).thenReturn(Optional.of(category));
+        when(userRepository.findById(3L)).thenReturn(Optional.of(owner));
         when(portfolioItemRepository.save(item)).thenReturn(item);
 
-        service.updateAsAdmin(20L, request);
+        service.updateAsAdmin(20L, 3L, request);
 
         assertThat(item.getTitle()).isEqualTo("Living room");
         assertThat(item.getProfessional()).isSameAs(owner);

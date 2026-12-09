@@ -203,6 +203,25 @@ class PortfolioQueriesJpaTest {
     }
 
     @Test
+    void anItemWithNoProfessionalIsStillListedFilteredAndCounted() {
+        item("Credited", owner, kitchen, PortfolioStatus.ACTIVE, "100", "Japandi");
+        item("Nobody's", null, kitchen, PortfolioStatus.ACTIVE, "200", "Japandi");
+        em.flush();
+        em.clear();
+
+        var page = portfolioItemRepository.findAll(PortfolioItemSpecifications.hasAnyStyle(List.of("japandi")),
+                PageRequest.of(0, 10, Sort.by("title")));
+
+        assertThat(page.getTotalElements()).as("the graph must not drop rows that have no professional").isEqualTo(2);
+        assertThat(page.map(PortfolioItem::getTitle).getContent()).containsExactly("Credited", "Nobody's");
+        assertThat(page.getContent().get(1).getProfessional()).isNull();
+        assertThat(titles(PortfolioItemSpecifications.hasProfessional(owner.getId()))).containsExactly("Credited");
+        assertThat(portfolioItemRepository.findAllByOrderByIdDesc()).hasSize(2);
+        assertThat(portfolioItemRepository.countByProfessionalIdAndStatusAndCategoryIdIn(
+                owner.getId(), PortfolioStatus.ACTIVE, List.of(kitchen.getId()))).as("only the credited one counts for them").isEqualTo(1);
+    }
+
+    @Test
     void loadAllForStatsBringsEveryItemWithItsGalleryAndTags() {
         item("One", owner, kitchen, PortfolioStatus.ACTIVE, "100", "A", "B");
         item("Two", otherOwner, bedroom, PortfolioStatus.DRAFT, null);

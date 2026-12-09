@@ -87,7 +87,7 @@ public class PortfolioItemController {
     @PostMapping
     @PreAuthorize("hasAnyRole('PROFESSIONAL', 'ADMIN')")
     @Operation(summary = "Upload a new portfolio item. A professional adds to their own portfolio; an admin adds on "
-            + "a professional's behalf and must name them with the professionalId query parameter")
+            + "a professional's behalf and may name one with the optional professionalId query parameter")
     public ResponseEntity<PortfolioItemResponse> create(@AuthenticationPrincipal UserPrincipal principal,
                                                           @RequestParam(required = false) Long professionalId,
                                                           @Valid @RequestBody SavePortfolioItemRequest request) {
@@ -99,12 +99,15 @@ public class PortfolioItemController {
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('PROFESSIONAL', 'ADMIN')")
-    @Operation(summary = "Replace a portfolio item - a professional their own, an admin any")
+    @Operation(summary = "Replace a portfolio item - a professional their own, an admin any. For an admin it is a "
+            + "full replacement including the optional professionalId query parameter: leave it off and the item "
+            + "is credited to no professional")
     public ResponseEntity<PortfolioItemResponse> update(@AuthenticationPrincipal UserPrincipal principal,
                                                          @PathVariable Long id,
+                                                         @RequestParam(required = false) Long professionalId,
                                                          @Valid @RequestBody SavePortfolioItemRequest request) {
         return ResponseEntity.ok(principal.getRole() == Role.ADMIN
-                ? portfolioItemService.updateAsAdmin(id, request)
+                ? portfolioItemService.updateAsAdmin(id, professionalId, request)
                 : portfolioItemService.update(principal.getId(), id, request));
     }
 
