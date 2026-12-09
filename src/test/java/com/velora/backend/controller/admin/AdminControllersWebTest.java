@@ -115,14 +115,52 @@ class AdminControllersWebTest {
     @Test
     void customerDetailsGoToAnAdmin() throws Exception {
         when(userService.getCustomerForAdmin(8L)).thenReturn(new AdminCustomerResponse(
-                8L, "Palak Goyal", "palak@example.com", "+911234567890", Instant.parse("2026-10-01T00:00:00Z"), 4));
+                8L, "Palak Goyal", "palak@example.com", "+911234567890", true, Instant.parse("2026-10-01T00:00:00Z"), 4));
 
         mockMvc.perform(get("/api/admin/customers/8").with(as(1L, Role.ADMIN)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.emailVerified").value(true))
                 .andExpect(jsonPath("$.email").value("palak@example.com"))
                 .andExpect(jsonPath("$.phone").value("+911234567890"))
                 .andExpect(jsonPath("$.bookingCount").value(4));
         verify(userService).getCustomerForAdmin(8L);
+    }
+
+    @Test
+    void severalCustomersAreFetchedInOneCall() throws Exception {
+        when(userService.getCustomersForAdmin(List.of(8L, 9L))).thenReturn(List.of(
+                new AdminCustomerResponse(8L, "Palak", "p@example.com", "+911", true, Instant.parse("2026-10-01T00:00:00Z"), 2),
+                new AdminCustomerResponse(9L, "Rohan", "r@example.com", null, false, Instant.parse("2026-10-02T00:00:00Z"), 0)));
+
+        mockMvc.perform(get("/api/admin/customers").param("ids", "8,9").with(as(1L, Role.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(8))
+                .andExpect(jsonPath("$[1].emailVerified").value(false));
+        verify(userService).getCustomersForAdmin(List.of(8L, 9L));
+    }
+
+    @Test
+    void moreThanFiftyIdsAreRefusedAndIdsAreRequired() throws Exception {
+        String tooMany = java.util.stream.IntStream.rangeClosed(1, 51)
+                .mapToObj(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+
+        mockMvc.perform(get("/api/admin/customers").param("ids", tooMany).with(as(1L, Role.ADMIN)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/admin/customers").with(as(1L, Role.ADMIN)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void theBatchLookupIsClosedToEveryoneButAdmins() throws Exception {
+        mockMvc.perform(get("/api/admin/customers").param("ids", "8")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/admin/customers").param("ids", "8").with(as(2L, Role.CUSTOMER)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/customers").param("ids", "8").with(as(3L, Role.PROFESSIONAL)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userService);
     }
 
     @Test

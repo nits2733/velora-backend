@@ -70,7 +70,7 @@ public class BookingController {
             + "status filter; actionNeeded=true (customers only) keeps active bookings whose quotation is waiting "
             + "for an answer. Admin only: requestType, categoryId, city, urgent, assigned, professionalId, "
             + "customerId, from/to (yyyy-MM-dd, inclusive) and q (booking id, customer or professional name, "
-            + "customer email)")
+            + "customer email, location/city)")
     public ResponseEntity<PageResponse<BookingResponse>> getBookings(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) List<BookingStatus> status,

@@ -76,7 +76,7 @@ public final class BookingSpecifications {
         return (root, query, cb) -> to == null ? null : cb.lessThan(root.get("createdAt"), to);
     }
 
-    /** Free text over the booking id, the customer's name and email, and the professional's name. */
+    /** Free text over the booking id, the customer name and email, the professional name and the booking location (city). */
     public static Specification<Booking> matchesSearch(String search) {
         return (root, query, cb) -> {
             if (search == null || search.isBlank()) {
@@ -89,7 +89,8 @@ public final class BookingSpecifications {
             Predicate byText = cb.or(
                     cb.like(cb.lower(customer.get("fullName")), pattern),
                     cb.like(cb.lower(customer.get("email")), pattern),
-                    cb.like(cb.lower(professional.get("fullName")), pattern));
+                    cb.like(cb.lower(professional.get("fullName")), pattern),
+                    cb.like(cb.lower(root.get("location")), pattern));
             if (text.chars().allMatch(Character::isDigit) && text.length() <= 18) {
                 return cb.or(byText, cb.equal(root.get("id"), Long.parseLong(text)));
             }

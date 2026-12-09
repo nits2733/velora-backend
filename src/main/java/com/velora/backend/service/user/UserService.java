@@ -27,7 +27,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -69,8 +73,30 @@ public class UserService {
         User user = userRepository.findById(customerId)
                 .filter(candidate -> candidate.getRole() == Role.CUSTOMER)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found: " + customerId));
+        return toAdminCustomer(user);
+    }
+
+    /**
+     * The same details for many customers in one call, so a table of bookings needs one request instead
+     * of one per row. Ids that are unknown or not customers are silently left out (the caller matches
+     * rows by id), and the result follows the order of {@code customerIds}.
+     */
+    @Transactional(readOnly = true)
+    public List<AdminCustomerResponse> getCustomersForAdmin(List<Long> customerIds) {
+        Map<Long, User> byId = new HashMap<>();
+        userRepository.findAllById(new LinkedHashSet<>(customerIds)).stream()
+                .filter(user -> user.getRole() == Role.CUSTOMER)
+                .forEach(user -> byId.put(user.getId(), user));
+        return new LinkedHashSet<>(customerIds).stream()
+                .map(byId::get)
+                .filter(Objects::nonNull)
+                .map(this::toAdminCustomer)
+                .toList();
+    }
+
+    private AdminCustomerResponse toAdminCustomer(User user) {
         return new AdminCustomerResponse(user.getId(), user.getFullName(), user.getEmail(), user.getPhone(),
-                user.getCreatedAt(), bookingRepository.countByCustomerId(customerId));
+                user.isEmailVerified(), user.getCreatedAt(), bookingRepository.countByCustomerId(user.getId()));
     }
 
     @Transactional

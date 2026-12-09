@@ -13,10 +13,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -30,13 +32,30 @@ class UserServiceAdminCustomerTest {
     void aCustomerComesBackWithContactDetailsAndBookingCount() {
         Instant joined = Instant.parse("2026-10-01T00:00:00Z");
         when(userRepository.findById(8L)).thenReturn(Optional.of(User.builder().id(8L).fullName("Palak Goyal")
-                .email("palak@example.com").phone("+911234567890").role(Role.CUSTOMER).createdAt(joined).build()));
+                .email("palak@example.com").phone("+911234567890").emailVerified(true).role(Role.CUSTOMER)
+                .createdAt(joined).build()));
         when(bookingRepository.countByCustomerId(8L)).thenReturn(4L);
 
         AdminCustomerResponse response = service.getCustomerForAdmin(8L);
 
         assertThat(response).isEqualTo(new AdminCustomerResponse(
-                8L, "Palak Goyal", "palak@example.com", "+911234567890", joined, 4));
+                8L, "Palak Goyal", "palak@example.com", "+911234567890", true, joined, 4));
+    }
+
+    @Test
+    void severalCustomersComeBackInRequestOrderWithUnknownAndNonCustomerIdsDropped() {
+        User first = User.builder().id(8L).fullName("Palak").email("p@example.com").role(Role.CUSTOMER).build();
+        User second = User.builder().id(9L).fullName("Rohan").email("r@example.com").role(Role.CUSTOMER).build();
+        User professional = User.builder().id(3L).fullName("Pro").email("pro@example.com").role(Role.PROFESSIONAL).build();
+        when(userRepository.findAllById(any())).thenReturn(List.of(first, professional, second));
+        when(bookingRepository.countByCustomerId(8L)).thenReturn(1L);
+        when(bookingRepository.countByCustomerId(9L)).thenReturn(0L);
+
+        // 9 is requested before 8, 3 is a professional, 99 does not exist, and 8 is repeated.
+        List<AdminCustomerResponse> result = service.getCustomersForAdmin(List.of(9L, 3L, 8L, 99L, 8L));
+
+        assertThat(result).extracting(AdminCustomerResponse::id).containsExactly(9L, 8L);
+        assertThat(result.get(1).bookingCount()).isEqualTo(1L);
     }
 
     @Test
