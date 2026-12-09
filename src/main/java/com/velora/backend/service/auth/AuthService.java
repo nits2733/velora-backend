@@ -11,6 +11,7 @@ import com.velora.backend.entity.auth.OtpPurpose;
 import com.velora.backend.entity.notification.NotificationType;
 import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.entity.professional.ProfessionalProfile;
+import com.velora.backend.entity.user.AccountStatus;
 import com.velora.backend.entity.user.AuthProvider;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
@@ -136,9 +137,21 @@ public class AuthService {
             throw new AuthenticationFailedException(
                     "Email not verified. Check your inbox for the verification OTP, or request a new one");
         }
+        requireNotSuspended(user);
 
         otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.LOGIN);
         return new OtpResponse("OTP sent to your email", true);
+    }
+
+    /**
+     * Said plainly because the caller has already proven the password, so there is nothing left to hide. The
+     * login endpoints check it before sending an OTP, and every session (OTP, Google, refresh) is issued
+     * through {@link #issueSession}, which checks it again.
+     */
+    private void requireNotSuspended(User user) {
+        if (user.getAccountStatus() == AccountStatus.SUSPENDED) {
+            throw new AuthenticationFailedException("Your account has been suspended. Please contact Velora support");
+        }
     }
 
     /**
@@ -244,6 +257,7 @@ public class AuthService {
     }
 
     private AuthResponse issueSession(User user) {
+        requireNotSuspended(user);
         String accessToken = jwtService.generateToken(UserPrincipal.fromEntity(user));
         String refreshToken = refreshTokenService.issue(user);
 

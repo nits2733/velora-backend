@@ -16,6 +16,16 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     Optional<Review> findByBookingId(Long bookingId);
 
+    /** How many reviews each of these customers has written, in one query. */
+    @Query("select r.customer.id as customerId, count(r) as total from Review r where r.customer.id in :customerIds group by r.customer.id")
+    List<CustomerReviewCount> reviewCountsForCustomers(@Param("customerIds") Collection<Long> customerIds);
+
+    interface CustomerReviewCount {
+        Long getCustomerId();
+
+        long getTotal();
+    }
+
     /** Which of these bookings already have a review, in one query. */
     @Query("select r.booking.id from Review r where r.booking.id in :bookingIds")
     List<Long> findReviewedBookingIds(@Param("bookingIds") Collection<Long> bookingIds);

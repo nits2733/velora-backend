@@ -1,5 +1,6 @@
 package com.velora.backend.security;
 
+import com.velora.backend.entity.user.AccountStatus;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
 import org.springframework.security.core.GrantedAuthority;
@@ -18,20 +19,36 @@ public class UserPrincipal implements UserDetails {
     private final String email;
     private final String passwordHash;
     private final Role role;
+    private final boolean suspended;
 
     public UserPrincipal(Long id, String email, String passwordHash, Role role) {
+        this(id, email, passwordHash, role, false);
+    }
+
+    public UserPrincipal(Long id, String email, String passwordHash, Role role, boolean suspended) {
         this.id = id;
         this.email = email;
         this.passwordHash = passwordHash;
         this.role = role;
+        this.suspended = suspended;
     }
 
     public static UserPrincipal fromEntity(User user) {
-        return new UserPrincipal(user.getId(), user.getEmail(), user.getPasswordHash(), user.getRole());
+        return new UserPrincipal(user.getId(), user.getEmail(), user.getPasswordHash(), user.getRole(),
+                user.getAccountStatus() == AccountStatus.SUSPENDED);
     }
 
     public Long getId() {
         return id;
+    }
+
+    /**
+     * Deliberately NOT folded into {@link #isEnabled()}: Spring checks that before the password, so a login
+     * attempt would reveal that an email belongs to a suspended account. {@code AuthService} checks it after
+     * the password is proven, and {@code JwtAuthFilter} checks it on every token.
+     */
+    public boolean isSuspended() {
+        return suspended;
     }
 
     public Role getRole() {

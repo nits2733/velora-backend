@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +33,25 @@ public interface QuotationRepository extends JpaRepository<Quotation, Long> {
 
     /** Across every customer: how many bookings in {@code bookingStatuses} have a quotation in {@code status}. */
     long countByStatusAndBooking_StatusIn(QuotationStatus status, Collection<BookingStatus> bookingStatuses);
+
+    /** Money each customer has actually committed: accepted quotations on bookings that were not cancelled. */
+    @Query("""
+            select q.booking.customer.id as customerId, sum(q.totalAmount) as total
+            from Quotation q
+            where q.booking.customer.id in :customerIds
+              and q.status = :accepted
+              and q.booking.status <> :cancelled
+            group by q.booking.customer.id
+            """)
+    List<CustomerSpend> spendForCustomers(@Param("customerIds") Collection<Long> customerIds,
+                                          @Param("accepted") QuotationStatus accepted,
+                                          @Param("cancelled") BookingStatus cancelled);
+
+    interface CustomerSpend {
+        Long getCustomerId();
+
+        BigDecimal getTotal();
+    }
 
     Page<Quotation> findByBooking_CustomerId(Long customerId, Pageable pageable);
 

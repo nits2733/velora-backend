@@ -77,6 +77,50 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
         long getTotal();
     }
 
+    /**
+     * Read-only GROUP BY projections for the admin's customer screens (same kind as the status counts above):
+     * what each customer has booked, in one query for any number of customers.
+     */
+    @Query("""
+            select b.customer.id as customerId, count(b) as total,
+                   sum(case when b.status = :cancelled then 1 else 0 end) as cancelled,
+                   max(b.createdAt) as lastAt
+            from Booking b
+            where b.customer.id in :customerIds
+            group by b.customer.id
+            """)
+    List<CustomerBookingStats> bookingStatsForCustomers(@Param("customerIds") Collection<Long> customerIds,
+                                                        @Param("cancelled") BookingStatus cancelled);
+
+    interface CustomerBookingStats {
+        Long getCustomerId();
+
+        long getTotal();
+
+        Long getCancelled();
+
+        Instant getLastAt();
+    }
+
+    /** Newest first, so the first row per customer is their latest booking location. */
+    @Query("""
+            select b.customer.id as customerId, b.location as location
+            from Booking b
+            where b.customer.id in :customerIds and b.location is not null
+            order by b.createdAt desc, b.id desc
+            """)
+    List<CustomerLocation> locationsForCustomers(@Param("customerIds") Collection<Long> customerIds);
+
+    interface CustomerLocation {
+        Long getCustomerId();
+
+        String getLocation();
+    }
+
+    /** Which customers booked anything in {@code [from, before)}. */
+    @Query("select distinct b.customer.id from Booking b where b.createdAt >= :from and b.createdAt < :before")
+    List<Long> customerIdsWithBookingsBetween(@Param("from") Instant from, @Param("before") Instant before);
+
     @EntityGraph(attributePaths = {CUSTOMER, CUSTOMER_PROFILE, PROFESSIONAL, PROFESSIONAL_PROFILE, CATEGORY, CATEGORY_PARENT})
     Page<Booking> findByStatus(BookingStatus status, Pageable pageable);
 
