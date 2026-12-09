@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -62,6 +63,22 @@ class UserControllerWebTest {
                 .andExpect(jsonPath("$.professionalProfile").doesNotExist());
 
         verify(userService).getProfile(42L);
+    }
+
+    @Test
+    void deleteMe_deletesTheCallersOwnAccountFromTheToken() throws Exception {
+        mockMvc.perform(delete("/api/users/me").with(as(42L, Role.CUSTOMER)))
+                .andExpect(status().isNoContent());
+
+        verify(userService).deleteAccount(42L);
+    }
+
+    @Test
+    void deleteMe_isRejectedForAnAnonymousCaller() throws Exception {
+        mockMvc.perform(delete("/api/users/me"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(userService);
     }
 
     @Test

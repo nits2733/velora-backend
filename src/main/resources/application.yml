@@ -67,6 +67,11 @@ app:
     # Emails go via Brevo's HTTPS API, not SMTP (see BrevoEmailService).
     api-key: ${BREVO_API_KEY:}
     from-email: ${BREVO_FROM_EMAIL:onboarding@brevo.com}
+  push:
+    # Expo push service. Set PUSH_ENABLED=false to turn delivery off; the access token is only
+    # needed if "enhanced push security" is enabled in the Expo project.
+    enabled: ${PUSH_ENABLED:true}
+    expo-access-token: ${EXPO_ACCESS_TOKEN:}
   otp:
     expiry-minutes: ${OTP_EXPIRY_MINUTES:5}
     max-attempts: ${OTP_MAX_ATTEMPTS:5}

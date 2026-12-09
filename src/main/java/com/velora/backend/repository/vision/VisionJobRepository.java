@@ -22,4 +22,6 @@ public interface VisionJobRepository extends JpaRepository<VisionJob, UUID> {
             Long userId, String requestFingerprint, Collection<VisionJobStatus> statuses, Instant after);
 
     List<VisionJob> findByStatusAndCreatedAtBefore(VisionJobStatus status, Instant before);
+
+    long deleteByUserId(Long userId);
 }

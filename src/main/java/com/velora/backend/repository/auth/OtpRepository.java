@@ -14,6 +14,8 @@ public interface OtpRepository extends JpaRepository<Otp, Long> {
 
     Optional<Otp> findTopByEmailAndPurposeOrderByCreatedAtDesc(String email, OtpPurpose purpose);
 
+    long deleteByEmail(String email);
+
     @Modifying
     @Query("delete from Otp o where o.email = :email and o.purpose = :purpose")
     int deleteByEmailAndPurpose(@Param("email") String email, @Param("purpose") OtpPurpose purpose);

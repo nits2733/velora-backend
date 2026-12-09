@@ -8,5 +8,7 @@ import java.util.List;
 public interface MoodboardItemRepository extends JpaRepository<MoodboardItem, Long> {
     List<MoodboardItem> findByUserIdOrderByIdAsc(Long userId);
 
+    long deleteByUserId(Long userId);
+
     List<MoodboardItem> findByUserIdAndMoodboardKeyOrderByIdAsc(Long userId, String moodboardKey);
 }

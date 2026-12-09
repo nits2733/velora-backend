@@ -219,8 +219,7 @@ queries and migrations are unexercised, so verify against your Neon instance wit
 <summary><b>Explicitly out of scope so far</b></summary>
 <br>
 
-Project execution/scheduling, milestones, payments (Razorpay), notifications
-(Firebase), Cloudinary image upload (portfolio items accept an image *URL* today, not
+Project execution/scheduling, milestones, payments (Razorpay), Cloudinary image upload (portfolio items accept an image *URL* today, not
 a file), Google Maps, refresh tokens, OTP, password reset, and a real
 professional-availability calendar (today it's a simple self-toggled flag). Customer
 browsing/searching/selecting a professional is intentionally **not** a feature — see
@@ -296,6 +295,9 @@ only if that fails too.
 |---|---|---|
 | GET | `/users/profile` | Get own profile (includes professional profile section if PROFESSIONAL) |
 | PUT | `/users/profile` | Update own profile (partial update, incl. availability toggle) |
+| DELETE | `/users/me` | Delete own account (required by the app stores). Anonymises the user, ends every session and removes devices, notifications, moodboards and AI-studio jobs; bookings/quotations/reviews are kept for the other party. `409` while the user still has open requests (`PENDING_ASSIGNMENT`/`PENDING`/`CONFIRMED`); admins are refused |
+
+**Push notifications.** Every in-app notification is also pushed to the user's registered devices (`POST /notifications/devices`) through the Expo push service, after the transaction commits and off the request thread — a failing push never affects the booking action. Tokens Expo reports as dead are pruned. `PUSH_ENABLED=false` switches delivery off; `EXPO_ACCESS_TOKEN` is only needed if enhanced push security is on in the Expo project.
 </details>
 
 <details>

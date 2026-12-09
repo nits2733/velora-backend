@@ -12,12 +12,15 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final PushDispatcher pushDispatcher;
 
     @Transactional
     public void create(User recipient, NotificationType type, String title, String body, Long relatedBookingId) {
@@ -30,6 +33,21 @@ public class NotificationService {
                 .read(false)
                 .build();
         notificationRepository.save(notification);
+        pushAfterCommit(recipient.getId(), title, body, relatedBookingId);
+    }
+
+    /** The phone must not buzz for a change that then rolls back, so push only once the transaction commits. */
+    private void pushAfterCommit(Long userId, String title, String body, Long relatedBookingId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            pushDispatcher.dispatch(userId, title, body, relatedBookingId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                pushDispatcher.dispatch(userId, title, body, relatedBookingId);
+            }
+        });
     }
 
     @Transactional(readOnly = true)
