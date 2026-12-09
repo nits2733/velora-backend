@@ -3,6 +3,7 @@ package com.velora.backend.controller.portfolio;
 import com.velora.backend.dto.portfolio.PortfolioItemResponse;
 import com.velora.backend.dto.portfolio.PortfolioItemSummaryResponse;
 import com.velora.backend.dto.portfolio.SavePortfolioItemRequest;
+import com.velora.backend.entity.user.Role;
 import com.velora.backend.security.UserPrincipal;
 import com.velora.backend.service.portfolio.PortfolioItemService;
 import com.velora.backend.util.PageResponse;
@@ -67,30 +68,40 @@ public class PortfolioItemController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('PROFESSIONAL')")
-    @Operation(summary = "Upload a new portfolio item (professional only)")
+    @PreAuthorize("hasAnyRole('PROFESSIONAL', 'ADMIN')")
+    @Operation(summary = "Upload a new portfolio item. A professional adds to their own portfolio; an admin adds on "
+            + "a professional's behalf and must name them with the professionalId query parameter")
     public ResponseEntity<PortfolioItemResponse> create(@AuthenticationPrincipal UserPrincipal principal,
+                                                          @RequestParam(required = false) Long professionalId,
                                                           @Valid @RequestBody SavePortfolioItemRequest request) {
-        PortfolioItemResponse response = portfolioItemService.create(principal.getId(), request);
+        PortfolioItemResponse response = principal.getRole() == Role.ADMIN
+                ? portfolioItemService.createAsAdmin(professionalId, request)
+                : portfolioItemService.create(principal.getId(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('PROFESSIONAL')")
-    @Operation(summary = "Replace one of your own portfolio items (professional only)")
+    @PreAuthorize("hasAnyRole('PROFESSIONAL', 'ADMIN')")
+    @Operation(summary = "Replace a portfolio item - a professional their own, an admin any")
     public ResponseEntity<PortfolioItemResponse> update(@AuthenticationPrincipal UserPrincipal principal,
                                                          @PathVariable Long id,
                                                          @Valid @RequestBody SavePortfolioItemRequest request) {
-        return ResponseEntity.ok(portfolioItemService.update(principal.getId(), id, request));
+        return ResponseEntity.ok(principal.getRole() == Role.ADMIN
+                ? portfolioItemService.updateAsAdmin(id, request)
+                : portfolioItemService.update(principal.getId(), id, request));
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('PROFESSIONAL')")
-    @Operation(summary = "Delete one of your own portfolio items (professional only, "
-            + "blocked while a booking still references it)")
+    @PreAuthorize("hasAnyRole('PROFESSIONAL', 'ADMIN')")
+    @Operation(summary = "Delete a portfolio item - a professional their own, an admin any "
+            + "(blocked while a booking still references it)")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal UserPrincipal principal,
                                         @PathVariable Long id) {
-        portfolioItemService.delete(principal.getId(), id);
+        if (principal.getRole() == Role.ADMIN) {
+            portfolioItemService.deleteAsAdmin(id);
+        } else {
+            portfolioItemService.delete(principal.getId(), id);
+        }
         return ResponseEntity.noContent().build();
     }
 

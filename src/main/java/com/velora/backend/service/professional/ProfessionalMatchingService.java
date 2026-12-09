@@ -1,6 +1,7 @@
 package com.velora.backend.service.professional;
 
 import com.velora.backend.dto.booking.ProfessionalMatchResponse;
+import com.velora.backend.dto.booking.ScoreBreakdown;
 import com.velora.backend.entity.professional.AvailabilityStatus;
 import com.velora.backend.entity.booking.Booking;
 import com.velora.backend.entity.booking.BookingStatus;
@@ -42,30 +43,34 @@ public class ProfessionalMatchingService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found: " + bookingId));
 
-        if (booking.getStatus() != BookingStatus.PENDING_ASSIGNMENT) {
+        // PENDING is allowed too: that is the window in which the admin can still reassign.
+        if (booking.getStatus() != BookingStatus.PENDING_ASSIGNMENT && booking.getStatus() != BookingStatus.PENDING) {
             throw new InvalidStateTransitionException("This booking is not awaiting professional assignment");
         }
 
+        Long currentProfessionalId = booking.getProfessional() != null ? booking.getProfessional().getId() : null;
         List<ProfessionalProfile> candidates = professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE);
 
         return candidates.stream()
+                .filter(profile -> !profile.getUser().getId().equals(currentProfessionalId))
                 .map(profile -> score(profile, booking))
                 .sorted(Comparator.comparingInt(ProfessionalMatchResponse::score).reversed()
-                        .thenComparingLong(match -> activeBookingCount(match.professionalId())))
+                        .thenComparingLong(ProfessionalMatchResponse::activeBookings))
                 .limit(MAX_RESULTS)
                 .toList();
     }
 
     private ProfessionalMatchResponse score(ProfessionalProfile profile, Booking booking) {
         Long professionalId = profile.getUser().getId();
-        int total = 0;
-
-        total += specializationScore(profile, booking);
-        total += portfolioScore(professionalId, booking);
-        total += experienceScore(profile);
-        total += locationScore(profile, booking);
-        total += ratingScore(profile);
-        total += budgetScore(professionalId, booking);
+        ScoreBreakdown breakdown = new ScoreBreakdown(
+                specializationScore(profile, booking),
+                portfolioScore(professionalId, booking),
+                experienceScore(profile),
+                locationScore(profile, booking),
+                ratingScore(profile),
+                budgetScore(professionalId, booking));
+        int total = breakdown.specialization() + breakdown.portfolio() + breakdown.experience()
+                + breakdown.location() + breakdown.rating() + breakdown.budgetFit();
 
         return new ProfessionalMatchResponse(
                 professionalId,
@@ -76,7 +81,9 @@ public class ProfessionalMatchingService {
                 profile.getAverageRating(),
                 profile.getRatingCount(),
                 profile.getAvailabilityStatus(),
-                total
+                total,
+                breakdown,
+                activeBookingCount(professionalId)
         );
     }
 

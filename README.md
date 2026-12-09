@@ -273,6 +273,7 @@ All endpoints are prefixed `/api`. Protected endpoints require
 |---|---|---|---|
 | POST | `/auth/register` | public | Register as CUSTOMER or PROFESSIONAL (ADMIN is rejected) → access + refresh token |
 | POST | `/auth/login` | public | Login → access + refresh token |
+| POST | `/auth/admin/login` | public | Admin-dashboard login step 1: like `/auth/login` but non-admin accounts get the same `401 Invalid email or password` and **no OTP is sent**. Step 2 is the shared `/auth/verify-login-otp` |
 | POST | `/auth/refresh` | public¹ | Exchange a refresh token for a **new pair** — the presented token is revoked (rotation) |
 | POST | `/auth/logout` | public¹ | End this session. Idempotent — an unknown or already-revoked token still returns `204` |
 | POST | `/auth/logout-all` | **token** | End every session for the current user |
@@ -325,9 +326,9 @@ candidates while assigning a booking.
 | PATCH | `/categories/{id}/image` | ADMIN | Set the category image URL |
 | GET | `/portfolio?category=&search=&style=&page=&size=&sortBy=&direction=` | ADMIN | Paginated/filterable portfolio catalog — admin assignment context, not customer browsing |
 | GET | `/portfolio/{id}` | ADMIN | Portfolio item detail |
-| POST | `/portfolio` | PROFESSIONAL | Upload a new portfolio item under the caller's own account; `styleTag`/`priceEstimate` are optional — supplying either creates the item's `InteriorDesignDetails` satellite, omitting both leaves it a plain generic item |
-| PUT | `/portfolio/{id}` | PROFESSIONAL (owner) | Replace one of your own items — full replacement, not a patch; omitting both `styleTag` and `priceEstimate` drops an existing `InteriorDesignDetails` satellite |
-| DELETE | `/portfolio/{id}` | PROFESSIONAL (owner) | Delete one of your own items → `204`; refused with `409` while any booking still references it |
+| POST | `/portfolio` | PROFESSIONAL, ADMIN | Upload a new portfolio item under the caller's own account (an admin adds on a professional's behalf and must pass `?professionalId=`); `styleTag`/`priceEstimate` are optional — supplying either creates the item's `InteriorDesignDetails` satellite, omitting both leaves it a plain generic item |
+| PUT | `/portfolio/{id}` | PROFESSIONAL (owner), ADMIN (any) | Replace one of your own items — full replacement, not a patch; omitting both `styleTag` and `priceEstimate` drops an existing `InteriorDesignDetails` satellite |
+| DELETE | `/portfolio/{id}` | PROFESSIONAL (owner), ADMIN (any) | Delete one of your own items → `204`; refused with `409` while any booking still references it |
 </details>
 
 <details open>
@@ -336,13 +337,15 @@ candidates while assigning a booking.
 | Method | Path | Role | Description |
 |---|---|---|---|
 | POST | `/bookings` | CUSTOMER | Create a booking — `requestType` FULL_HOME_PROJECT or INDIVIDUAL_SERVICE; always starts `PENDING_ASSIGNMENT`, Velora (an admin) always assigns the professional. `notes` holds the customer’s project brief (up to 4000 characters); optional `urgent` flags a time-sensitive request (it orders the admin queue and promises no response time). The customer gets a “Request received” notification and every admin a “new request to assign” one |
-| GET | `/bookings?page=&size=` | any | Own bookings (customer: booked; professional: assigned) |
+| GET | `/bookings?page=&size=` | any | Own bookings (customer: booked; professional: assigned). **ADMIN sees every booking**, urgent first then newest, and may filter by repeatable `status`, `requestType`, `categoryId` (incl. its sub-categories), `city`, `urgent`, `assigned`, `professionalId`, `customerId`, `from`/`to` (`yyyy-MM-dd`, inclusive) and `q` (booking id, customer or professional name, customer email) |
+| GET | `/bookings/counts` | any | Per-status totals for tab badges — the caller's own; for an ADMIN the whole platform's, plus how many sent quotations await an answer |
 | GET | `/bookings/{id}` | participant | Booking detail |
-| PATCH | `/bookings/{id}/cancel` | CUSTOMER (owner) | Cancel a PENDING_ASSIGNMENT/PENDING/CONFIRMED booking |
+| PATCH | `/bookings/{id}/cancel` | CUSTOMER (owner), ADMIN | Cancel a PENDING_ASSIGNMENT/PENDING/CONFIRMED booking; an admin cancels on the customer's behalf and the customer and professional are notified |
 | PATCH | `/bookings/{id}/status` | PROFESSIONAL (assigned) | PENDING→CONFIRMED/CANCELLED, CONFIRMED→COMPLETED/CANCELLED |
 | GET | `/bookings/awaiting-assignment?page=&size=` | ADMIN | Admin work queue — bookings still awaiting a professional, urgent first and then oldest first |
-| GET | `/bookings/{id}/recommendations` | ADMIN | Ranked candidate professionals for a booking awaiting assignment |
+| GET | `/bookings/{id}/recommendations` | ADMIN | Ranked candidate professionals for a booking awaiting assignment (or `PENDING`, for reassignment — the current professional is left out). Each carries `score`, a `breakdown` (specialization 30, portfolio 20, experience 15, location 15, rating 15, budgetFit 5) and `activeBookings` |
 | PATCH | `/bookings/{id}/assign` | ADMIN | Assign a professional to a booking awaiting assignment |
+| PATCH | `/bookings/{id}/reassign` | ADMIN | Swap the professional while the booking is still `PENDING` (they have not accepted yet) — `409` after that. Body `{professionalId, reason?}`; the old professional, new professional and customer are notified |
 </details>
 
 <details>

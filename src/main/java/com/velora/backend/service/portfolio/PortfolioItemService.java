@@ -9,6 +9,7 @@ import com.velora.backend.entity.portfolio.PortfolioItem;
 import com.velora.backend.entity.user.User;
 import com.velora.backend.exception.InvalidStateTransitionException;
 import com.velora.backend.exception.ResourceNotFoundException;
+import com.velora.backend.entity.user.Role;
 import com.velora.backend.exception.UnauthorizedActionException;
 import com.velora.backend.mapper.portfolio.PortfolioItemMapper;
 import com.velora.backend.repository.booking.BookingRepository;
@@ -59,6 +60,33 @@ public class PortfolioItemService {
         return portfolioItemMapper.toResponse(item);
     }
 
+    /** An admin adding work on a professional's behalf; the owner must be a real professional. */
+    @CacheEvict(value = "portfolioSearch", allEntries = true)
+    @Transactional
+    public PortfolioItemResponse createAsAdmin(Long professionalId, SavePortfolioItemRequest request) {
+        if (professionalId == null) {
+            throw new IllegalArgumentException("professionalId is required when an admin creates a portfolio item");
+        }
+        User owner = userRepository.findById(professionalId)
+                .orElseThrow(() -> new ResourceNotFoundException("Professional not found: " + professionalId));
+        if (owner.getRole() != Role.PROFESSIONAL) {
+            throw new IllegalArgumentException("Selected user is not a professional");
+        }
+        return create(professionalId, request);
+    }
+
+    @CacheEvict(value = "portfolioSearch", allEntries = true)
+    @Transactional
+    public PortfolioItemResponse updateAsAdmin(Long itemId, SavePortfolioItemRequest request) {
+        return applyUpdate(findItem(itemId), request);
+    }
+
+    @CacheEvict(value = "portfolioSearch", allEntries = true)
+    @Transactional
+    public void deleteAsAdmin(Long itemId) {
+        removeItem(findItem(itemId));
+    }
+
     @CacheEvict(value = "portfolioSearch", allEntries = true)
     @Transactional
     public PortfolioItemResponse create(Long professionalId, SavePortfolioItemRequest request) {
@@ -86,8 +114,10 @@ public class PortfolioItemService {
     @CacheEvict(value = "portfolioSearch", allEntries = true)
     @Transactional
     public PortfolioItemResponse update(Long professionalId, Long itemId, SavePortfolioItemRequest request) {
-        PortfolioItem item = loadOwnItem(professionalId, itemId);
+        return applyUpdate(loadOwnItem(professionalId, itemId), request);
+    }
 
+    private PortfolioItemResponse applyUpdate(PortfolioItem item, SavePortfolioItemRequest request) {
         item.setTitle(request.title());
         item.setDescription(request.description());
         item.setCoverImageUrl(request.coverImageUrl());
@@ -106,9 +136,11 @@ public class PortfolioItemService {
     @CacheEvict(value = "portfolioSearch", allEntries = true)
     @Transactional
     public void delete(Long professionalId, Long itemId) {
-        PortfolioItem item = loadOwnItem(professionalId, itemId);
+        removeItem(loadOwnItem(professionalId, itemId));
+    }
 
-        if (bookingRepository.existsByPortfolioItemId(itemId)) {
+    private void removeItem(PortfolioItem item) {
+        if (bookingRepository.existsByPortfolioItemId(item.getId())) {
             throw new InvalidStateTransitionException(
                     "This portfolio item is referenced by an existing booking and cannot be deleted");
         }
@@ -116,9 +148,13 @@ public class PortfolioItemService {
         portfolioItemRepository.delete(item);
     }
 
-    private PortfolioItem loadOwnItem(Long professionalId, Long itemId) {
-        PortfolioItem item = portfolioItemRepository.findById(itemId)
+    private PortfolioItem findItem(Long itemId) {
+        return portfolioItemRepository.findById(itemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Portfolio item not found: " + itemId));
+    }
+
+    private PortfolioItem loadOwnItem(Long professionalId, Long itemId) {
+        PortfolioItem item = findItem(itemId);
 
         if (!item.getProfessional().getId().equals(professionalId)) {
             throw new UnauthorizedActionException("You can only modify your own portfolio items");

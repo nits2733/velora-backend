@@ -1,6 +1,7 @@
 package com.velora.backend.controller.booking;
 
 import com.velora.backend.dto.booking.AddInspirationImageRequest;
+import com.velora.backend.dto.booking.AdminBookingFilter;
 import com.velora.backend.dto.booking.AssignProfessionalRequest;
 import com.velora.backend.dto.booking.BookingCountsResponse;
 import com.velora.backend.dto.booking.BookingRequest;
@@ -9,7 +10,9 @@ import com.velora.backend.dto.booking.BookingStatusUpdateRequest;
 import com.velora.backend.dto.booking.BookingTimelineEventResponse;
 import com.velora.backend.dto.booking.ProfessionalMatchResponse;
 import com.velora.backend.dto.booking.ReasonRequest;
+import com.velora.backend.dto.booking.ReassignProfessionalRequest;
 import com.velora.backend.entity.booking.BookingStatus;
+import com.velora.backend.entity.booking.RequestType;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.security.UserPrincipal;
 import com.velora.backend.service.booking.BookingService;
@@ -22,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,6 +39,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 
 @RestController
@@ -60,16 +66,42 @@ public class BookingController {
 
     @GetMapping
     @Operation(summary = "List bookings for the current user (customer sees own newest first, professional sees "
-            + "assigned by scheduled date). Optional repeatable status filter; actionNeeded=true (customers only) "
-            + "keeps active bookings whose quotation is waiting for an answer")
+            + "assigned by scheduled date, admin sees every booking urgent-first then newest). Optional repeatable "
+            + "status filter; actionNeeded=true (customers only) keeps active bookings whose quotation is waiting "
+            + "for an answer. Admin only: requestType, categoryId, city, urgent, assigned, professionalId, "
+            + "customerId, from/to (yyyy-MM-dd, inclusive) and q (booking id, customer or professional name, "
+            + "customer email)")
     public ResponseEntity<PageResponse<BookingResponse>> getBookings(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) List<BookingStatus> status,
             @RequestParam(defaultValue = "false") boolean actionNeeded,
+            @RequestParam(required = false) RequestType requestType,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) Boolean urgent,
+            @RequestParam(required = false) Boolean assigned,
+            @RequestParam(required = false) Long professionalId,
+            @RequestParam(required = false) Long customerId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
 
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+
+        if (principal.getRole() == Role.ADMIN) {
+            Sort adminSort = Sort.by(Sort.Direction.DESC, "urgent")
+                    .and(Sort.by(Sort.Direction.DESC, "createdAt"))
+                    .and(Sort.by(Sort.Direction.DESC, "id"));
+            AdminBookingFilter filter = new AdminBookingFilter(status, requestType, categoryId, city, urgent,
+                    assigned, professionalId, customerId,
+                    from == null ? null : from.atStartOfDay(ZoneOffset.UTC).toInstant(),
+                    to == null ? null : to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant(),
+                    q);
+            return ResponseEntity.ok(bookingService.getBookingsForAdmin(filter,
+                    PageRequest.of(Math.max(page, 0), safeSize, adminSort)));
+        }
         // id breaks ties so paging never repeats or skips rows that share a timestamp.
         Sort sort = principal.getRole() == Role.PROFESSIONAL
                 ? Sort.by(Sort.Direction.DESC, "scheduledAt")
@@ -124,13 +156,16 @@ public class BookingController {
     }
 
     @PatchMapping("/{id}/cancel")
-    @PreAuthorize("hasRole('CUSTOMER')")
-    @Operation(summary = "Cancel a booking (customer only, before completion); the body with an optional "
-            + "reason may be omitted")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
+    @Operation(summary = "Cancel a booking before completion - the owning customer, or an admin on their behalf "
+            + "(the customer is then notified); the body with an optional reason may be omitted")
     public ResponseEntity<BookingResponse> cancel(@AuthenticationPrincipal UserPrincipal principal,
                                                    @PathVariable Long id,
                                                    @Valid @RequestBody(required = false) ReasonRequest request) {
         String reason = request == null ? null : request.reason();
+        if (principal.getRole() == Role.ADMIN) {
+            return ResponseEntity.ok(bookingService.cancelAsAdmin(id, reason));
+        }
         return ResponseEntity.ok(bookingService.cancel(principal.getId(), id, reason));
     }
 
@@ -151,9 +186,19 @@ public class BookingController {
         return ResponseEntity.ok(bookingService.assignProfessional(id, request.professionalId()));
     }
 
+    @PatchMapping("/{id}/reassign")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Swap the assigned professional while they have not accepted yet - status PENDING only "
+            + "(admin only). The old professional, the new one and the customer are all notified")
+    public ResponseEntity<BookingResponse> reassign(@PathVariable Long id,
+                                                     @Valid @RequestBody ReassignProfessionalRequest request) {
+        return ResponseEntity.ok(bookingService.reassignProfessional(id, request.professionalId(), request.reason()));
+    }
+
     @GetMapping("/{id}/recommendations")
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Rank candidate professionals for a booking awaiting assignment (admin only)")
+    @Operation(summary = "Rank candidate professionals, with the score breakdown, for a booking awaiting assignment "
+            + "or still waiting for its professional to accept (admin only)")
     public ResponseEntity<List<ProfessionalMatchResponse>> recommendations(@PathVariable Long id) {
         return ResponseEntity.ok(professionalMatchingService.recommend(id));
     }

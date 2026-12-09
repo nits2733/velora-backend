@@ -1,5 +1,6 @@
 package com.velora.backend.service.booking;
 
+import com.velora.backend.dto.booking.AdminBookingFilter;
 import com.velora.backend.dto.booking.BookingCountsResponse;
 import com.velora.backend.dto.booking.BookingRequest;
 import com.velora.backend.dto.booking.BookingResponse;
@@ -20,6 +21,7 @@ import com.velora.backend.exception.ResourceNotFoundException;
 import com.velora.backend.mapper.booking.BookingMapper;
 import com.velora.backend.repository.booking.BookingInspirationImageRepository;
 import com.velora.backend.repository.booking.BookingRepository;
+import com.velora.backend.repository.booking.BookingSpecifications;
 import com.velora.backend.repository.booking.BookingTimelineEventRepository;
 import com.velora.backend.repository.portfolio.CategoryRepository;
 import com.velora.backend.repository.quotation.QuotationRepository;
@@ -31,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -168,6 +171,63 @@ public class BookingService {
     }
 
     /**
+     * Admin only, and only while the professional has not accepted yet ({@code PENDING}): once they
+     * have confirmed, the customer has been told who is coming, so swapping them is a cancellation
+     * conversation, not a quiet reassignment. The status stays {@code PENDING} - the new professional
+     * must accept it themselves.
+     */
+    @Transactional
+    public BookingResponse reassignProfessional(Long bookingId, Long professionalId, String reason) {
+        Booking booking = findBooking(bookingId);
+
+        if (booking.getStatus() != BookingStatus.PENDING || booking.getProfessional() == null) {
+            throw new InvalidStateTransitionException(
+                    "Only a booking waiting for its professional to accept can be reassigned");
+        }
+
+        User previous = booking.getProfessional();
+        if (previous.getId().equals(professionalId)) {
+            throw new IllegalArgumentException("This professional is already assigned to the booking");
+        }
+
+        User professional = userRepository.findById(professionalId)
+                .orElseThrow(() -> new ResourceNotFoundException("Professional not found: " + professionalId));
+        if (professional.getRole() != Role.PROFESSIONAL) {
+            throw new IllegalArgumentException("Selected user is not a professional");
+        }
+
+        booking.setProfessional(professional);
+        booking = bookingRepository.save(booking);
+        eventRecorder.recordReassigned(booking, previous, Text.trimToNull(reason));
+        return toResponse(booking, null);
+    }
+
+    /**
+     * The admin's view of every booking, narrowed by {@code filter}. Separate from
+     * {@link #getBookingsForUser}, which answers "which bookings are mine?" - an admin is a
+     * participant in none, and sees all of them.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<BookingResponse> getBookingsForAdmin(AdminBookingFilter filter, Pageable pageable) {
+        Specification<Booking> spec = Specification
+                .where(BookingSpecifications.hasStatusIn(filter.statuses()))
+                .and(BookingSpecifications.hasRequestType(filter.requestType()))
+                .and(BookingSpecifications.inCategory(filter.categoryId()))
+                .and(BookingSpecifications.locationContains(filter.city()))
+                .and(BookingSpecifications.isUrgent(filter.urgent()))
+                .and(BookingSpecifications.isAssigned(filter.assigned()))
+                .and(BookingSpecifications.forProfessional(filter.professionalId()))
+                .and(BookingSpecifications.forCustomer(filter.customerId()))
+                .and(BookingSpecifications.createdFrom(filter.createdFrom()))
+                .and(BookingSpecifications.createdBefore(filter.createdBefore()))
+                .and(BookingSpecifications.matchesSearch(filter.search()));
+
+        Page<Booking> bookings = bookingRepository.findAll(spec, pageable);
+        return PageResponse.from(new PageImpl<>(
+                toResponses(bookings.getContent(), null), pageable, bookings.getTotalElements()));
+    }
+
+    /**
      * @param statuses     optional filter; null or empty means every status
      * @param actionNeeded customers only: keep just the active bookings whose quotation is waiting
      *                     for their answer (combined with {@code statuses} when both are given)
@@ -204,6 +264,9 @@ public class BookingService {
 
     @Transactional(readOnly = true)
     public BookingCountsResponse getCounts(Long userId, Role role) {
+        if (role == Role.ADMIN) {
+            return getAdminCounts();
+        }
         boolean professional = role == Role.PROFESSIONAL;
         List<BookingRepository.StatusCount> rows = professional
                 ? bookingRepository.countByProfessionalGroupedByStatus(userId)
@@ -218,6 +281,16 @@ public class BookingService {
         long awaiting = professional
                 ? 0
                 : quotationRepository.countForCustomer(userId, QuotationStatus.SENT, ACTIVE_STATUSES);
+        return new BookingCountsResponse(byStatus, awaiting);
+    }
+
+    /** Platform-wide totals for the admin's tab badges; {@code awaitingQuotationResponse} spans every customer. */
+    private BookingCountsResponse getAdminCounts() {
+        Map<BookingStatus, Long> byStatus = new EnumMap<>(BookingStatus.class);
+        for (BookingStatus status : BookingStatus.values()) {
+            byStatus.put(status, bookingRepository.countByStatus(status));
+        }
+        long awaiting = quotationRepository.countByStatusAndBooking_StatusIn(QuotationStatus.SENT, ACTIVE_STATUSES);
         return new BookingCountsResponse(byStatus, awaiting);
     }
 
@@ -259,6 +332,18 @@ public class BookingService {
             throw bookingNotFound(bookingId);
         }
 
+        booking = cancelBooking(booking, reason, false);
+        return toResponse(booking, customerId);
+    }
+
+    /** Velora cancelling on the customer's behalf (they phoned in, the request is unserviceable, ...). */
+    @Transactional
+    public BookingResponse cancelAsAdmin(Long bookingId, String reason) {
+        Booking booking = cancelBooking(findBooking(bookingId), reason, true);
+        return toResponse(booking, null);
+    }
+
+    private Booking cancelBooking(Booking booking, String reason, boolean byAdmin) {
         if (!CANCELLABLE_STATUSES.contains(booking.getStatus())) {
             throw new InvalidStateTransitionException(
                     "Cannot cancel a booking with status " + booking.getStatus());
@@ -268,8 +353,12 @@ public class BookingService {
         booking.setStatus(BookingStatus.CANCELLED);
         booking.setCancellationReason(Text.trimToNull(reason));
         booking = bookingRepository.save(booking);
-        eventRecorder.recordCancelled(booking, previousStatus);
-        return toResponse(booking, customerId);
+        if (byAdmin) {
+            eventRecorder.recordCancelledByAdmin(booking, previousStatus);
+        } else {
+            eventRecorder.recordCancelled(booking, previousStatus);
+        }
+        return booking;
     }
 
     @Transactional

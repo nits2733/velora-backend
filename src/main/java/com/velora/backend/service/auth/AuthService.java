@@ -21,6 +21,7 @@ import com.velora.backend.security.JwtService;
 import com.velora.backend.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -123,6 +124,29 @@ public class AuthService {
         if (!user.isEmailVerified()) {
             throw new AuthenticationFailedException(
                     "Email not verified. Check your inbox for the verification OTP, or request a new one");
+        }
+
+        otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.LOGIN);
+        return new OtpResponse("OTP sent to your email", true);
+    }
+
+    /**
+     * Same as {@link #login} for the admin dashboard, but a non-admin is turned away before any OTP is
+     * sent: otherwise a customer who wandered onto the admin site would get a real login code emailed,
+     * and (with the right code) a valid session. The refusal reuses the wrong-password error, so this
+     * endpoint cannot be used to learn which accounts are admins.
+     */
+    public OtpResponse adminLogin(LoginRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(normalizedEmail, request.password()));
+
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new UserNotFoundException("Invalid email or password"));
+
+        if (user.getRole() != Role.ADMIN) {
+            throw new BadCredentialsException("Invalid email or password");
         }
 
         otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.LOGIN);

@@ -76,6 +76,13 @@ public class AuthController {
         return ResponseEntity.ok(authService.login(request));
     }
 
+    @PostMapping("/admin/login")
+    @Operation(summary = "Admin dashboard login step 1: like /login, but refuses non-admin accounts before any "
+            + "OTP is sent. Step 2 is the shared /verify-login-otp")
+    public ResponseEntity<OtpResponse> adminLogin(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(authService.adminLogin(request));
+    }
+
     @PostMapping("/verify-login-otp")
     @Operation(summary = "Verify login OTP and receive JWT access token + refresh token")
     public ResponseEntity<AuthResponse> verifyLoginOtp(@Valid @RequestBody VerifyOtpRequest request,

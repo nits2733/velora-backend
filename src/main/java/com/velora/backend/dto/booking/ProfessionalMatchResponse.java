@@ -13,6 +13,8 @@ public record ProfessionalMatchResponse(
         BigDecimal averageRating,
         int ratingCount,
         AvailabilityStatus availabilityStatus,
-        int score
+        int score,
+        ScoreBreakdown breakdown,
+        long activeBookings
 ) {
 }

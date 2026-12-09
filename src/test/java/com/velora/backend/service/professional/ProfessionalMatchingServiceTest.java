@@ -55,14 +55,65 @@ class ProfessionalMatchingServiceTest {
     }
 
     @Test
-    void recommendRejectsBookingNotAwaitingAssignment() {
+    void recommendRejectsBookingThatIsPastTheReassignableStates() {
         Booking booking = Booking.builder()
                 .id(50L).customer(customer).professional(null)
-                .status(BookingStatus.PENDING).scheduledAt(Instant.now()).build();
+                .status(BookingStatus.CONFIRMED).scheduledAt(Instant.now()).build();
         when(bookingRepository.findById(50L)).thenReturn(Optional.of(booking));
 
         assertThatThrownBy(() -> matchingService.recommend(50L))
                 .isInstanceOf(InvalidStateTransitionException.class);
+    }
+
+    @Test
+    void recommendForAPendingBookingLeavesOutTheProfessionalAlreadyAssigned() {
+        User assignedUser = User.builder().id(10L).fullName("Assigned Pro").role(Role.PROFESSIONAL).build();
+        Booking booking = Booking.builder()
+                .id(54L).customer(customer).professional(assignedUser)
+                .status(BookingStatus.PENDING).scheduledAt(Instant.now()).build();
+        when(bookingRepository.findById(54L)).thenReturn(Optional.of(booking));
+
+        ProfessionalProfile assignedProfile = ProfessionalProfile.builder()
+                .id(100L).user(assignedUser).availabilityStatus(AvailabilityStatus.AVAILABLE).build();
+        User otherUser = User.builder().id(11L).fullName("Other Pro").role(Role.PROFESSIONAL).build();
+        ProfessionalProfile otherProfile = ProfessionalProfile.builder()
+                .id(101L).user(otherUser).availabilityStatus(AvailabilityStatus.AVAILABLE).build();
+        when(professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE))
+                .thenReturn(List.of(assignedProfile, otherProfile));
+
+        List<ProfessionalMatchResponse> results = matchingService.recommend(54L);
+
+        assertThat(results).extracting(ProfessionalMatchResponse::professionalId).containsExactly(11L);
+    }
+
+    @Test
+    void recommendExplainsTheScoreWithABreakdownThatAddsUpToIt() {
+        Booking booking = Booking.builder()
+                .id(55L).customer(customer).professional(null)
+                .status(BookingStatus.PENDING_ASSIGNMENT).scheduledAt(Instant.now())
+                .category(kitchenCategory).location("Mumbai").build();
+        when(bookingRepository.findById(55L)).thenReturn(Optional.of(booking));
+
+        User user = User.builder().id(10L).fullName("Kitchen Expert").role(Role.PROFESSIONAL).build();
+        ProfessionalProfile profile = ProfessionalProfile.builder()
+                .id(100L).user(user).specialization("Kitchen Renovations")
+                .city("Mumbai").yearsExperience(10)
+                .availabilityStatus(AvailabilityStatus.AVAILABLE).build();
+        when(professionalProfileRepository.findByAvailabilityStatus(AvailabilityStatus.AVAILABLE))
+                .thenReturn(List.of(profile));
+        when(portfolioItemRepository.countByProfessionalIdAndCategoryIdIn(anyLong(), any())).thenReturn(2L);
+        when(bookingRepository.countByProfessionalIdAndStatusIn(eq(10L), any())).thenReturn(3L);
+
+        ProfessionalMatchResponse result = matchingService.recommend(55L).get(0);
+
+        assertThat(result.breakdown().specialization()).isEqualTo(30);
+        assertThat(result.breakdown().portfolio()).isEqualTo(10);
+        assertThat(result.breakdown().experience()).isEqualTo(15);
+        assertThat(result.breakdown().location()).isEqualTo(15);
+        assertThat(result.breakdown().rating()).isEqualTo(9);
+        assertThat(result.breakdown().budgetFit()).isZero();
+        assertThat(result.score()).isEqualTo(30 + 10 + 15 + 15 + 9);
+        assertThat(result.activeBookings()).isEqualTo(3L);
     }
 
     @Test

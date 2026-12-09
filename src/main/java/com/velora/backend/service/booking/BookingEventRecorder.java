@@ -103,6 +103,46 @@ public class BookingEventRecorder {
         }
     }
 
+    /** The customer did not cancel this themselves, so unlike {@link #recordCancelled} they are told, too. */
+    @Transactional
+    public void recordCancelledByAdmin(Booking booking, BookingStatus from) {
+        record(booking, TimelineEventType.CANCELLED, from, BookingStatus.CANCELLED, "Cancelled by Velora");
+        notificationService.create(booking.getCustomer(), NotificationType.BOOKING_CANCELLED,
+                "Request cancelled",
+                "Velora has cancelled your request. Open it to see why.",
+                booking.getId());
+        User professional = booking.getProfessional();
+        if (professional != null) {
+            notificationService.create(professional, NotificationType.BOOKING_CANCELLED,
+                    "Booking cancelled",
+                    "A booking assigned to you was cancelled by Velora.",
+                    booking.getId());
+        }
+    }
+
+    /**
+     * Logged as an {@code ASSIGNED} event rather than a new type, so existing clients that render the
+     * timeline keep working; the note says it was a reassignment.
+     */
+    @Transactional
+    public void recordReassigned(Booking booking, User previous, String reason) {
+        String note = "Reassigned from " + previous.getFullName() + " to " + booking.getProfessional().getFullName();
+        record(booking, TimelineEventType.ASSIGNED, booking.getStatus(), booking.getStatus(), note);
+        notificationService.create(previous, NotificationType.BOOKING_STATUS_CHANGED,
+                "Booking reassigned",
+                "A booking you were assigned has been given to another professional."
+                        + (reason != null ? " Reason: " + reason : ""),
+                booking.getId());
+        notificationService.create(booking.getProfessional(), NotificationType.BOOKING_ASSIGNED,
+                "New booking assigned",
+                "You've been assigned a booking from " + booking.getCustomer().getFullName() + ".",
+                booking.getId());
+        notificationService.create(booking.getCustomer(), NotificationType.BOOKING_ASSIGNED,
+                "Professional updated",
+                booking.getProfessional().getFullName() + " is now assigned to your project.",
+                booking.getId());
+    }
+
     @Transactional
     public void recordQuotationSent(Booking booking) {
         record(booking, TimelineEventType.QUOTATION_SENT, booking.getStatus(), booking.getStatus(), "Quotation sent");

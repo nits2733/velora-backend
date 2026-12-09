@@ -30,6 +30,9 @@ public interface QuotationRepository extends JpaRepository<Quotation, Long> {
                           @Param("status") QuotationStatus status,
                           @Param("bookingStatuses") Collection<BookingStatus> bookingStatuses);
 
+    /** Across every customer: how many bookings in {@code bookingStatuses} have a quotation in {@code status}. */
+    long countByStatusAndBooking_StatusIn(QuotationStatus status, Collection<BookingStatus> bookingStatuses);
+
     Page<Quotation> findByBooking_CustomerId(Long customerId, Pageable pageable);
 
     Page<Quotation> findByBooking_CustomerIdAndStatusNot(Long customerId, QuotationStatus status, Pageable pageable);

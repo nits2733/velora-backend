@@ -6,13 +6,14 @@ import com.velora.backend.entity.quotation.QuotationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
 
-public interface BookingRepository extends JpaRepository<Booking, Long> {
+public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpecificationExecutor<Booking> {
     Page<Booking> findByCustomerId(Long customerId, Pageable pageable);
 
     Page<Booking> findByCustomerIdAndStatusIn(Long customerId, Collection<BookingStatus> statuses, Pageable pageable);
@@ -47,6 +48,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     }
 
     Page<Booking> findByStatus(BookingStatus status, Pageable pageable);
+
+    long countByStatus(BookingStatus status);
 
     long countByProfessionalIdAndStatusIn(Long professionalId, Collection<BookingStatus> statuses);
 

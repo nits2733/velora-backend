@@ -53,6 +53,7 @@ public class SecurityConfig {
             "/api/auth/verify-email",
             "/api/auth/resend-verification-otp",
             "/api/auth/login",
+            "/api/auth/admin/login",
             "/api/auth/verify-login-otp",
             "/api/auth/google",
             "/api/auth/refresh",
