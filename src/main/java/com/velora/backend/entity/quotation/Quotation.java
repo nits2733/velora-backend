@@ -67,6 +67,14 @@ public class Quotation {
     @Column(name = "valid_until")
     private Instant validUntil;
 
+    /** First time the customer opened it; null until then. Set when they fetch the quotation. */
+    @Column(name = "viewed_at")
+    private Instant viewedAt;
+
+    /** When an admin last sent the customer a follow-up reminder; null if never. */
+    @Column(name = "last_reminder_at")
+    private Instant lastReminderAt;
+
     @Builder.Default
     @OneToMany(mappedBy = "quotation", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")

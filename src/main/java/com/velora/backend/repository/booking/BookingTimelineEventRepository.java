@@ -19,6 +19,8 @@ public interface BookingTimelineEventRepository extends JpaRepository<BookingTim
 
     List<BookingTimelineEvent> findAllByOrderByCreatedAtDescIdDesc(Pageable pageable);
 
+    List<BookingTimelineEvent> findByEventTypeIn(Collection<TimelineEventType> eventTypes);
+
     List<BookingTimelineEvent> findByToStatusInAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
             Collection<BookingStatus> toStatuses, Instant from, Instant before);
 }

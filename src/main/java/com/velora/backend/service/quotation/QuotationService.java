@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -111,15 +112,24 @@ public class QuotationService {
         return quotationMapper.toResponse(findQuotationByBooking(bookingId));
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Not read-only: the first time the customer opens a quotation that has been offered to them, that is
+     * recorded ({@code viewedAt}) so an admin chasing it can tell "never opened" from "opened, no answer".
+     */
+    @Transactional
     public QuotationResponse get(Long userId, Long bookingId) {
         Quotation quotation = findQuotationByBooking(bookingId);
         if (!isParticipant(userId, quotation.getBooking())) {
             throw quotationNotFound(bookingId);
         }
-        if (quotation.getStatus() == QuotationStatus.DRAFT && quotation.getBooking().getCustomer().getId().equals(userId)) {
+        boolean viewerIsCustomer = quotation.getBooking().getCustomer().getId().equals(userId);
+        if (quotation.getStatus() == QuotationStatus.DRAFT && viewerIsCustomer) {
             // Same error as "no quotation yet", so a customer cannot tell a draft exists.
             throw quotationNotFound(bookingId);
+        }
+        if (viewerIsCustomer && quotation.getViewedAt() == null) {
+            quotation.setViewedAt(Instant.now());
+            quotationRepository.save(quotation);
         }
         return quotationMapper.toResponse(quotation);
     }

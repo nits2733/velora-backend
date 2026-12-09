@@ -5,6 +5,7 @@ import com.velora.backend.entity.quotation.Quotation;
 import com.velora.backend.entity.quotation.QuotationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -52,6 +53,15 @@ public interface QuotationRepository extends JpaRepository<Quotation, Long> {
 
         BigDecimal getTotal();
     }
+
+    /**
+     * Every quotation with the people and category it needs for the admin list, in one query: the inverse
+     * one-to-one on User is always loaded eagerly, so without the profile paths each customer and professional
+     * would cost an extra round trip.
+     */
+    @EntityGraph(attributePaths = {"booking", "booking.customer", "booking.customer.professionalProfile",
+            "booking.professional", "booking.professional.professionalProfile", "booking.category"})
+    List<Quotation> findAllByOrderByIdDesc();
 
     Page<Quotation> findByBooking_CustomerId(Long customerId, Pageable pageable);
 
