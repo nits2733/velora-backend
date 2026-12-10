@@ -3,7 +3,11 @@ package com.velora.backend.repository.review;
 import com.velora.backend.entity.review.Review;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -11,7 +15,13 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-public interface ReviewRepository extends JpaRepository<Review, Long> {
+public interface ReviewRepository extends JpaRepository<Review, Long>, JpaSpecificationExecutor<Review>, ReviewStats {
+
+    /** The admin list: everything a row shows is loaded in the same query (no per-row lookups). */
+    @Override
+    @EntityGraph(attributePaths = {"booking", "customer", "professional", "professional.professionalProfile"})
+    Page<Review> findAll(Specification<Review> spec, Pageable pageable);
+
     boolean existsByBookingId(Long bookingId);
 
     Optional<Review> findByBookingId(Long bookingId);

@@ -59,7 +59,8 @@ class BookingDesignReferenceTest {
     @BeforeEach
     void setUp() {
         service = new BookingService(bookingRepository, userRepository, categoryRepository, inspirationImageRepository,
-                timelineEventRepository, bookingMapper, eventRecorder, quotationRepository, reviewRepository,
+                timelineEventRepository, org.mockito.Mockito.mock(com.velora.backend.repository.booking.BookingAssignmentDeclineRepository.class),
+                bookingMapper, eventRecorder, quotationRepository, reviewRepository,
                 portfolioItemRepository);
         lenient().when(userRepository.findById(1L)).thenReturn(Optional.of(customer));
         lenient().when(categoryRepository.findById(3L)).thenReturn(Optional.of(room));

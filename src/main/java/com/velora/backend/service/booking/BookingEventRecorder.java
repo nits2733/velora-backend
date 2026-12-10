@@ -101,9 +101,42 @@ public class BookingEventRecorder {
                     "A booking assigned to you was cancelled by the customer.",
                     booking.getId());
         }
+        String what = whatWasBooked(booking);
+        String reason = booking.getCancellationReason() == null ? "" : " Reason: " + booking.getCancellationReason();
+        for (User admin : userRepository.findByRole(Role.ADMIN)) {
+            notificationService.create(admin, NotificationType.BOOKING_CANCELLED,
+                    clip("Customer cancelled " + what, 150),
+                    clip(booking.getCustomer().getFullName() + " cancelled " + what + "." + reason, 500),
+                    booking.getId());
+        }
     }
 
-    /** The customer did not cancel this themselves, so unlike {@link #recordCancelled} they are told, too. */
+    /**
+     * Admin-only: the professional assigned to this booking turned it down (told to an admin, who recorded it). Nobody
+     * else is notified and no timeline event is written, because the timeline is what the customer sees.
+     */
+    @Transactional
+    public void recordAssignmentDeclined(Booking booking, User professional, String reason) {
+        String what = whatWasBooked(booking);
+        for (User admin : userRepository.findByRole(Role.ADMIN)) {
+            notificationService.create(admin, NotificationType.ASSIGNMENT_DECLINED,
+                    clip(professional.getFullName() + " declined " + what, 150),
+                    clip("Reassignment required for " + booking.getCustomer().getFullName() + "'s request.", 500),
+                    booking.getId(), reason);
+        }
+    }
+
+    private static String whatWasBooked(Booking booking) {
+        return booking.getCategory() != null ? booking.getCategory().getName() : "Full home project";
+    }
+
+    private static String clip(String text, int max) {
+        return text.length() <= max ? text : text.substring(0, max - 3) + "...";
+
+    }
+
+    /** The customer did not cancel
+ this themselves, so unlike {@link #recordCancelled} they are told, too. */
     @Transactional
     public void recordCancelledByAdmin(Booking booking, BookingStatus from) {
         record(booking, TimelineEventType.CANCELLED, from, BookingStatus.CANCELLED, "Cancelled by Velora");

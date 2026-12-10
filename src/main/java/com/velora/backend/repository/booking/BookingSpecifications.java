@@ -45,7 +45,18 @@ public final class BookingSpecifications {
                 : cb.like(cb.lower(root.get("location")), "%" + city.trim().toLowerCase() + "%");
     }
 
+    /** Back in the pool after the assigned professional declined: awaiting assignment and has a decline on record. */
+    public static Specification<Booking> awaitingReassignment() {
+        return (root, query, cb) -> {
+            var decline = query.subquery(Long.class);
+            var d = decline.from(com.velora.backend.entity.booking.BookingAssignmentDecline.class);
+            decline.select(d.<Long>get("id")).where(cb.equal(d.get("booking"), root));
+            return cb.and(cb.equal(root.get("status"), BookingStatus.PENDING_ASSIGNMENT), cb.exists(decline));
+        };
+    }
+
     public static Specification<Booking> isUrgent(Boolean urgent) {
+
         return (root, query, cb) -> urgent == null ? null : cb.equal(root.get("urgent"), urgent);
     }
 

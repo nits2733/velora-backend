@@ -60,6 +60,11 @@ public class Notification {
     @Column(name = "related_booking_id")
     private Long relatedBookingId;
 
+    /** Only on {@code ASSIGNMENT_DECLINED}: what the professional said. */
+    @Column(name = "decline_reason", length = 500)
+    private String declineReason;
+
+
     @Builder.Default
     @Column(nullable = false)
     private boolean read = false;

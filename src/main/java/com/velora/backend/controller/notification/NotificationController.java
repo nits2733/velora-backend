@@ -1,6 +1,11 @@
 package com.velora.backend.controller.notification;
 
+import com.velora.backend.dto.notification.NotificationFilter;
 import com.velora.backend.dto.notification.NotificationResponse;
+import com.velora.backend.dto.notification.NotificationSummaryResponse;
+import com.velora.backend.entity.notification.NotificationType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import java.util.List;
 import com.velora.backend.dto.notification.RegisterDeviceRequest;
 import com.velora.backend.dto.notification.UnregisterDeviceRequest;
 import com.velora.backend.dto.notification.UnreadCountResponse;
@@ -39,17 +44,33 @@ public class NotificationController {
     private final DeviceTokenService deviceTokenService;
 
     @GetMapping
-    @Operation(summary = "List the current user's notifications, newest first")
+    @Operation(summary = "List the current user's notifications, newest first. Optional filters: type (repeat or comma-separate), "
+            + "unreadOnly, urgent (only alerts about urgent bookings). Each row also carries bookingRef, urgent, "
+            + "categoryName, bookingStatus, slaDueAt and, for declines, declineReason")
     public ResponseEntity<PageResponse<NotificationResponse>> list(
             @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) List<NotificationType> type,
+            @RequestParam(defaultValue = "false") boolean unreadOnly,
+            @RequestParam(defaultValue = "false") boolean urgent,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
 
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Pageable pageable = PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
 
-        return ResponseEntity.ok(notificationService.list(principal.getId(), pageable));
+        NotificationFilter filter = new NotificationFilter(type == null ? List.of() : type, unreadOnly, urgent);
+        return ResponseEntity.ok(notificationService.list(principal.getId(), filter, pageable));
     }
+
+    @GetMapping("/summary")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Counts for the admin Notifications cards: unread, urgent requests awaiting a professional "
+            + "(and how many are overdue), declined assignments awaiting reassignment, cancellation alerts today in zone (admin only)")
+    public ResponseEntity<NotificationSummaryResponse> summary(@AuthenticationPrincipal UserPrincipal principal,
+                                                                @RequestParam(required = false) String zone) {
+        return ResponseEntity.ok(notificationService.summary(principal.getId(), zone));
+    }
+
 
     @GetMapping("/unread-count")
     @Operation(summary = "Get the current user's unread notification count")

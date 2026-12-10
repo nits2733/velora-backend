@@ -3,6 +3,7 @@ package com.velora.backend.controller.booking;
 import com.velora.backend.dto.booking.AddInspirationImageRequest;
 import com.velora.backend.dto.booking.AdminBookingFilter;
 import com.velora.backend.dto.booking.AssignProfessionalRequest;
+import com.velora.backend.dto.booking.AssignmentDeclineResponse;
 import com.velora.backend.dto.booking.BookingCountsResponse;
 import com.velora.backend.dto.booking.BookingRequest;
 import com.velora.backend.dto.booking.BookingResponse;
@@ -11,6 +12,7 @@ import com.velora.backend.dto.booking.BookingTimelineEventResponse;
 import com.velora.backend.dto.booking.ProfessionalMatchResponse;
 import com.velora.backend.dto.booking.ReasonRequest;
 import com.velora.backend.dto.booking.ReassignProfessionalRequest;
+import com.velora.backend.dto.booking.RecordDeclineRequest;
 import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.booking.RequestType;
 import com.velora.backend.entity.user.Role;
@@ -195,7 +197,26 @@ public class BookingController {
         return ResponseEntity.ok(bookingService.reassignProfessional(id, request.professionalId(), request.reason()));
     }
 
+    @PostMapping("/{id}/assignment-declines")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Record that the assigned professional turned the job down, with their reason (admin only). "
+            + "Only while status is PENDING. The booking goes back to PENDING_ASSIGNMENT with no professional, every admin "
+            + "gets an ASSIGNMENT_DECLINED alert, and nobody else is told")
+    public ResponseEntity<BookingResponse> recordDecline(@AuthenticationPrincipal UserPrincipal principal,
+                                                          @PathVariable Long id,
+                                                          @Valid @RequestBody RecordDeclineRequest request) {
+        return ResponseEntity.ok(bookingService.recordAssignmentDecline(id, principal.getId(), request.reason()));
+    }
+
+    @GetMapping("/{id}/assignment-declines")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Who declined this booking and why, newest first (admin only)")
+    public ResponseEntity<List<AssignmentDeclineResponse>> declines(@PathVariable Long id) {
+        return ResponseEntity.ok(bookingService.getAssignmentDeclines(id));
+    }
+
     @GetMapping("/{id}/recommendations")
+
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Rank candidate professionals, with the score breakdown, for a booking awaiting assignment "
             + "or still waiting for its professional to accept (admin only)")

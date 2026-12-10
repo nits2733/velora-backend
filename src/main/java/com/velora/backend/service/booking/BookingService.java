@@ -1,11 +1,13 @@
 package com.velora.backend.service.booking;
 
 import com.velora.backend.dto.booking.AdminBookingFilter;
+import com.velora.backend.dto.booking.AssignmentDeclineResponse;
 import com.velora.backend.dto.booking.BookingCountsResponse;
 import com.velora.backend.dto.booking.BookingRequest;
 import com.velora.backend.dto.booking.BookingResponse;
 import com.velora.backend.dto.booking.BookingTimelineEventResponse;
 import com.velora.backend.entity.booking.Booking;
+import com.velora.backend.entity.booking.BookingAssignmentDecline;
 import com.velora.backend.entity.booking.BookingInspirationImage;
 import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.booking.BookingTimelineEvent;
@@ -23,6 +25,7 @@ import com.velora.backend.entity.user.User;
 import com.velora.backend.exception.InvalidStateTransitionException;
 import com.velora.backend.exception.ResourceNotFoundException;
 import com.velora.backend.mapper.booking.BookingMapper;
+import com.velora.backend.repository.booking.BookingAssignmentDeclineRepository;
 import com.velora.backend.repository.booking.BookingInspirationImageRepository;
 import com.velora.backend.repository.booking.BookingRepository;
 import com.velora.backend.repository.booking.BookingSpecifications;
@@ -68,6 +71,8 @@ public class BookingService {
     private final CategoryRepository categoryRepository;
     private final BookingInspirationImageRepository inspirationImageRepository;
     private final BookingTimelineEventRepository timelineEventRepository;
+    private final BookingAssignmentDeclineRepository assignmentDeclineRepository;
+
     private final BookingMapper bookingMapper;
     private final BookingEventRecorder eventRecorder;
     private final QuotationRepository quotationRepository;
@@ -223,7 +228,48 @@ public class BookingService {
     }
 
     /**
-     * The admin's view of every booking, narrowed by {@code filter}. Separate from
+     * Admin only: the professional assigned to this booking turned it down (they are not in the app flow - they were
+     * told by phone). The booking goes back to awaiting assignment so it can be assigned again, and every admin gets
+     * an alert with the reason. Only while the professional has not accepted ({@code PENDING}), like reassignment.
+     * Nothing is shown to the customer or the professional.
+     */
+    @Transactional
+    public BookingResponse recordAssignmentDecline(Long bookingId, Long adminId, String reason) {
+        Booking booking = findBooking(bookingId);
+        if (booking.getStatus() != BookingStatus.PENDING || booking.getProfessional() == null) {
+            throw new InvalidStateTransitionException(
+                    "A decline can only be recorded for a booking waiting for its professional to accept");
+        }
+        User admin = userRepository.findById(adminId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + adminId));
+        String cleanReason = Text.trimToNull(reason);
+        if (cleanReason == null) {
+            throw new IllegalArgumentException("A reason is required");
+        }
+
+        User professional = booking.getProfessional();
+        assignmentDeclineRepository.save(BookingAssignmentDecline.builder()
+                .booking(booking).professional(professional).recordedBy(admin).reason(cleanReason).build());
+        booking.setProfessional(null);
+        booking.setStatus(BookingStatus.PENDING_ASSIGNMENT);
+        booking = bookingRepository.save(booking);
+        eventRecorder.recordAssignmentDeclined(booking, professional, cleanReason);
+        return toResponse(booking, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AssignmentDeclineResponse> getAssignmentDeclines(Long bookingId) {
+        findBooking(bookingId);
+        return assignmentDeclineRepository.findByBookingIdOrderByCreatedAtDesc(bookingId).stream()
+                .map(d -> new AssignmentDeclineResponse(d.getId(), bookingId, d.getProfessional().getId(),
+                        d.getProfessional().getFullName(), d.getReason(), d.getRecordedBy().getId(),
+                        d.getRecordedBy().getFullName(), d.getCreatedAt()))
+                .toList();
+    }
+
+    /**
+     * The admin's view of every booking, narrowed by {@code filter}.
+ Separate from
      * {@link #getBookingsForUser}, which answers "which bookings are mine?" - an admin is a
      * participant in none, and sees all of them.
      */

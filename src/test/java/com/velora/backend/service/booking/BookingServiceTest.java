@@ -49,6 +49,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -68,6 +69,8 @@ class BookingServiceTest {
     @Mock
     private BookingTimelineEventRepository timelineEventRepository;
     @Mock
+    private com.velora.backend.repository.booking.BookingAssignmentDeclineRepository assignmentDeclineRepository;
+    @Mock
     private BookingEventRecorder eventRecorder;
     @Mock
     private QuotationRepository quotationRepository;
@@ -84,7 +87,7 @@ class BookingServiceTest {
     @BeforeEach
     void setUp() {
         bookingService = new BookingService(bookingRepository, userRepository,
-                categoryRepository, inspirationImageRepository, timelineEventRepository, bookingMapper, eventRecorder,
+                categoryRepository, inspirationImageRepository, timelineEventRepository, assignmentDeclineRepository, bookingMapper, eventRecorder,
                 quotationRepository, reviewRepository, portfolioItemRepository);
 
         customer = User.builder().id(1L).email("customer@velora.test").fullName("Cust").role(Role.CUSTOMER).build();
@@ -456,7 +459,60 @@ class BookingServiceTest {
     }
 
     @Test
+    void recordingADeclineFreesTheBookingAndKeepsTheHistoryAdminOnly() {
+        Booking booking = Booking.builder()
+                .id(21L).customer(customer).professional(professional).requestType(RequestType.INDIVIDUAL_SERVICE)
+                .status(BookingStatus.PENDING).scheduledAt(Instant.now()).build();
+        User admin = User.builder().id(99L).fullName("Ops").role(Role.ADMIN).build();
+        when(bookingRepository.findById(21L)).thenReturn(Optional.of(booking));
+        when(userRepository.findById(99L)).thenReturn(Optional.of(admin));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(i -> i.getArgument(0));
+
+        bookingService.recordAssignmentDecline(21L, 99L, "  Too far  ");
+
+        assertThat(booking.getProfessional()).isNull();
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PENDING_ASSIGNMENT);
+        org.mockito.ArgumentCaptor<com.velora.backend.entity.booking.BookingAssignmentDecline> saved =
+                org.mockito.ArgumentCaptor.forClass(com.velora.backend.entity.booking.BookingAssignmentDecline.class);
+        verify(assignmentDeclineRepository).save(saved.capture());
+        assertThat(saved.getValue().getReason()).isEqualTo("Too far");
+        assertThat(saved.getValue().getProfessional()).isSameAs(professional);
+        assertThat(saved.getValue().getRecordedBy()).isSameAs(admin);
+        verify(eventRecorder).recordAssignmentDeclined(booking, professional, "Too far");
+    }
+
+    @Test
+    void aDeclineCannotBeRecordedOnceTheProfessionalAcceptedOrBeforeAnyoneIsAssigned() {
+        Booking confirmed = Booking.builder().id(22L).customer(customer).professional(professional)
+                .requestType(RequestType.INDIVIDUAL_SERVICE).status(BookingStatus.CONFIRMED).scheduledAt(Instant.now()).build();
+        Booking unassigned = Booking.builder().id(23L).customer(customer)
+                .requestType(RequestType.INDIVIDUAL_SERVICE).status(BookingStatus.PENDING_ASSIGNMENT).scheduledAt(Instant.now()).build();
+        when(bookingRepository.findById(22L)).thenReturn(Optional.of(confirmed));
+        when(bookingRepository.findById(23L)).thenReturn(Optional.of(unassigned));
+
+        assertThatThrownBy(() -> bookingService.recordAssignmentDecline(22L, 99L, "x"))
+                .isInstanceOf(InvalidStateTransitionException.class);
+        assertThatThrownBy(() -> bookingService.recordAssignmentDecline(23L, 99L, "x"))
+                .isInstanceOf(InvalidStateTransitionException.class);
+        verifyNoInteractions(assignmentDeclineRepository);
+    }
+
+    @Test
+    void aBlankDeclineReasonIsRefused() {
+        Booking booking = Booking.builder().id(24L).customer(customer).professional(professional)
+                .requestType(RequestType.INDIVIDUAL_SERVICE).status(BookingStatus.PENDING).scheduledAt(Instant.now()).build();
+        when(bookingRepository.findById(24L)).thenReturn(Optional.of(booking));
+        when(userRepository.findById(99L)).thenReturn(Optional.of(User.builder().id(99L).role(Role.ADMIN).build()));
+
+        assertThatThrownBy(() -> bookingService.recordAssignmentDecline(24L, 99L, "   "))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(booking.getProfessional()).isSameAs(professional);
+        verifyNoInteractions(assignmentDeclineRepository);
+    }
+
+    @Test
     void cancelAllowsPendingAssignmentBooking() {
+
         Booking booking = Booking.builder()
                 .id(12L).customer(customer).professional(null).requestType(RequestType.FULL_HOME_PROJECT)
                 .status(BookingStatus.PENDING_ASSIGNMENT).scheduledAt(Instant.now()).build();

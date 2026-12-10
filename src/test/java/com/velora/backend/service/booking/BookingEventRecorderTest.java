@@ -68,7 +68,43 @@ class BookingEventRecorderTest {
                 eq("Urgent request to assign"), eq("Cust requested Full home project."), eq(10L));
     }
 
+    @Test
+    void aCustomerCancellationAlertsEveryAdminWithTheReason() {
+        User admin = User.builder().id(7L).fullName("Admin").role(Role.ADMIN).build();
+        when(userRepository.findByRole(Role.ADMIN)).thenReturn(java.util.List.of(admin));
+        booking.setCancellationReason("Changed my mind");
+        booking.setCategory(com.velora.backend.entity.portfolio.Category.builder().id(9L).name("Plumbing").build());
+
+        recorder.recordCancelled(booking, BookingStatus.PENDING_ASSIGNMENT);
+
+        verify(notificationService).create(eq(admin), eq(NotificationType.BOOKING_CANCELLED),
+                eq("Customer cancelled Plumbing"), eq("Cust cancelled Plumbing. Reason: Changed my mind"), eq(10L));
+    }
+
+    @Test
+    void anAdminCancellationDoesNotAlertAdmins() {
+        recorder.recordCancelledByAdmin(booking, BookingStatus.PENDING);
+
+        verify(userRepository, org.mockito.Mockito.never()).findByRole(Role.ADMIN);
+    }
+
+    @Test
+    void aDeclineAlertsAdminsOnlyAndCarriesTheReason() {
+        User admin = User.builder().id(7L).fullName("Admin").role(Role.ADMIN).build();
+        User pro = User.builder().id(3L).fullName("Vikram Nair").role(Role.PROFESSIONAL).build();
+        when(userRepository.findByRole(Role.ADMIN)).thenReturn(java.util.List.of(admin));
+        booking.setCategory(com.velora.backend.entity.portfolio.Category.builder().id(9L).name("HVAC").build());
+
+        recorder.recordAssignmentDeclined(booking, pro, "Too far");
+
+        verify(notificationService).create(admin, NotificationType.ASSIGNMENT_DECLINED, "Vikram Nair declined HVAC",
+                "Reassignment required for Cust's request.", 10L, "Too far");
+        org.mockito.Mockito.verifyNoMoreInteractions(notificationService);
+        org.mockito.Mockito.verifyNoInteractions(timelineEventRepository);
+    }
+
     private String timelineNote(BookingStatus from, BookingStatus to) {
+
         recorder.recordStatusChanged(booking, from, to);
         ArgumentCaptor<BookingTimelineEvent> captor = ArgumentCaptor.forClass(BookingTimelineEvent.class);
         verify(timelineEventRepository).save(captor.capture());

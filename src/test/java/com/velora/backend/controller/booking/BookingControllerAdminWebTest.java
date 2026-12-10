@@ -133,7 +133,34 @@ class BookingControllerAdminWebTest {
     }
 
     @Test
+    void anAdminRecordsADeclineWithTheirOwnIdAndTheReason() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/bookings/5/assignment-declines")
+                        .with(as(1L, Role.ADMIN)).contentType("application/json")
+                        .content("{\"reason\":\"Unable to reach the site\"}"))
+                .andExpect(status().isOk());
+
+        verify(bookingService).recordAssignmentDecline(5L, 1L, "Unable to reach the site");
+    }
+
+    @Test
+    void aDeclineNeedsAReasonAndIsAdminOnly() throws Exception {
+        var post = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/bookings/5/assignment-declines");
+        mockMvc.perform(post.with(as(1L, Role.ADMIN)).contentType("application/json").content("{\"reason\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        for (Role role : new Role[] {Role.CUSTOMER, Role.PROFESSIONAL}) {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/bookings/5/assignment-declines")
+                            .with(as(2L, role)).contentType("application/json").content("{\"reason\":\"x\"}"))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/bookings/5/assignment-declines")
+                            .with(as(2L, role)))
+                    .andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(bookingService);
+    }
+
+    @Test
     void reassignNeedsAProfessionalId() throws Exception {
+
         mockMvc.perform(patch("/api/bookings/5/reassign")
                         .with(as(1L, Role.ADMIN))
                         .contentType("application/json")

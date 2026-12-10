@@ -165,5 +165,14 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
 
     boolean existsByCategoryId(Long categoryId);
 
+    /** Rows for the notification feed: the category is needed for the chip, everything else is on the booking. */
+    @EntityGraph(attributePaths = {CATEGORY})
+    List<Booking> findWithCategoryByIdIn(Collection<Long> ids);
+
+    long countByUrgentTrueAndStatus(BookingStatus status);
+
+    long countByUrgentTrueAndStatusAndCreatedAtBefore(BookingStatus status, Instant before);
+
+
     boolean existsByPortfolioItemId(Long portfolioItemId);
 }

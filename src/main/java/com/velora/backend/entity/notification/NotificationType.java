@@ -12,5 +12,7 @@ public enum NotificationType {
     /** To admins: a professional signed up and is waiting for approval. */
     PROFESSIONAL_SIGNUP,
     /** To the professional: an admin approved, rejected or suspended their account. */
-    PROFESSIONAL_APPROVAL_UPDATED
+    PROFESSIONAL_APPROVAL_UPDATED,
+    /** To admins: the professional they assigned turned the job down (recorded by an admin); the booking is back in the pool. */
+    ASSIGNMENT_DECLINED
 }
