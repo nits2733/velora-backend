@@ -372,7 +372,46 @@ class CatalogueEndToEndStagingTest {
     }
 
     @Test
+    void designPinsAndMaterialInspectorRoundTripAndFollowTheCover() throws Exception {
+        long cat = newCategory("Pins", "HOME_PROJECT");
+        JsonNode cover = upload("portfolio", admin), newCover = upload("portfolio", admin);
+        String base = itemJson(cat, "Pins " + run, "ACTIVE", List.of(cover));
+        String withDetail = base.substring(0, base.length() - 1)
+                + ",\"hotspots\":[{\"x\":0.62,\"y\":0.31,\"title\":\"Planter Grid\",\"body\":\"Modular pockets\"},{\"x\":0.1,\"y\":0.9,\"title\":\"Drip Tray\"}]"
+                + ",\"materialDetails\":[{\"name\":\"Wall-Mounted Planters\",\"finish\":\"Powder-Coated\",\"alternative\":\"Terracotta\"}]}";
+        long item = body(mvc.perform(post("/api/portfolio").with(admin).contentType(MediaType.APPLICATION_JSON).content(withDetail))
+                .andExpect(status().isCreated())).get("id").asLong();
+
+        JsonNode detail = body(mvc.perform(get("/api/explore/designs/" + item)).andExpect(status().isOk()));
+        assertThat(detail.get("hotspots")).hasSize(2);
+        assertThat(detail.get("hotspots").get(0).get("title").asText()).isEqualTo("Planter Grid");
+        assertThat(detail.get("hotspots").get(0).get("x").decimalValue()).isEqualByComparingTo("0.62");
+        assertThat(detail.get("hotspots").get(1).has("body")).isFalse();
+        assertThat(detail.get("materialDetails").get(0).get("name").asText()).isEqualTo("Wall-Mounted Planters");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM portfolio_item_hotspots WHERE portfolio_item_id = ?", Integer.class, item)).isEqualTo(2);
+
+        // omitted fields on PUT keep both blocks (cover unchanged)
+        mvc.perform(put("/api/portfolio/" + item).with(admin).contentType(MediaType.APPLICATION_JSON).content(base)).andExpect(status().isOk());
+        assertThat(body(mvc.perform(get("/api/explore/designs/" + item))).get("hotspots")).hasSize(2);
+
+        // replacing the cover without re-sending pins drops them (they would sit on another photo); materials stay
+        mvc.perform(put("/api/portfolio/" + item).with(admin).contentType(MediaType.APPLICATION_JSON)
+                .content(itemJson(cat, "Pins " + run, "ACTIVE", List.of(newCover)))).andExpect(status().isOk());
+        JsonNode after = body(mvc.perform(get("/api/explore/designs/" + item)));
+        assertThat(after.has("hotspots")).isFalse();
+        assertThat(after.get("materialDetails")).hasSize(1);
+
+        // an empty list clears; deleting the item cascades the rows
+        mvc.perform(put("/api/portfolio/" + item).with(admin).contentType(MediaType.APPLICATION_JSON)
+                .content(itemJson(cat, "Pins " + run, "ACTIVE", List.of(newCover)).replaceFirst("}$", ",\"materialDetails\":[]}"))).andExpect(status().isOk());
+        assertThat(body(mvc.perform(get("/api/explore/designs/" + item))).has("materialDetails")).isFalse();
+        mvc.perform(delete("/api/portfolio/" + item).with(admin)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM portfolio_item_hotspots WHERE portfolio_item_id = ?", Integer.class, item)).isZero();
+    }
+
+    @Test
     void uploadAuthorizationMatrix() throws Exception {
+
         MockMultipartFile f = new MockMultipartFile("file", "a.jpg", "image/jpeg", JPEG);
         // /api/media/upload: [folder, role, expected status]
         Object[][] media = {

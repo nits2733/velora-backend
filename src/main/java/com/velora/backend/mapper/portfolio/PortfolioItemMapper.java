@@ -1,6 +1,9 @@
 package com.velora.backend.mapper.portfolio;
 
 import com.velora.backend.dto.portfolio.CategoryResponse;
+import com.velora.backend.dto.portfolio.DesignHotspot;
+import com.velora.backend.dto.portfolio.MaterialDetail;
+
 import com.velora.backend.dto.portfolio.PortfolioItemResponse;
 import com.velora.backend.dto.portfolio.PortfolioItemSummaryResponse;
 import com.velora.backend.dto.portfolio.PortfolioListItemResponse;
@@ -129,8 +132,23 @@ public class PortfolioItemMapper {
                 item.getCoverImagePublicId(),
                 item.getImages().stream()
                         .map(image -> new PortfolioItemResponse.ImageAsset(image.getImageUrl(), image.getImagePublicId(), image.getSortOrder()))
-                        .toList()
+                        .toList(),
+                hotspotsOf(item),
+                materialDetailsOf(item)
         );
+    }
+
+    /** The pins in order, or null when there are none (so the JSON omits the field). */
+    public static List<DesignHotspot> hotspotsOf(PortfolioItem item) {
+        return item.getHotspots().isEmpty() ? null : item.getHotspots().stream()
+                .map(h -> new DesignHotspot(h.getX(), h.getY(), h.getTitle(), h.getBody())).toList();
+    }
+
+    /** The material inspector entries in order, or null when there are none. */
+    public static List<MaterialDetail> materialDetailsOf(PortfolioItem item) {
+        return item.getMaterialDetails().isEmpty() ? null : item.getMaterialDetails().stream()
+                .map(m -> new MaterialDetail(m.getName(), m.getFinish(), m.getDescription(), m.getSuitability(), m.getAlternative()))
+                .toList();
     }
 
     private static List<String> imagesOf(PortfolioItem item) {

@@ -11,7 +11,9 @@ import com.velora.backend.entity.portfolio.PortfolioItemStyleTag;
 
 import com.velora.backend.entity.portfolio.PortfolioStatus;
 import com.velora.backend.exception.ResourceNotFoundException;
+import com.velora.backend.mapper.portfolio.PortfolioItemMapper;
 import com.velora.backend.repository.portfolio.PortfolioItemRepository;
+
 import com.velora.backend.repository.portfolio.PortfolioItemSpecifications;
 import com.velora.backend.util.PageResponse;
 import lombok.RequiredArgsConstructor;
@@ -82,7 +84,9 @@ public class ExploreService {
                 details == null ? null : details.getBudgetMin(),
                 details == null ? null : details.getBudgetMax(),
                 details == null ? null : details.getMaterials(),
-                item.getCreatedAt());
+                item.getCreatedAt(),
+                PortfolioItemMapper.hotspotsOf(item),
+                PortfolioItemMapper.materialDetailsOf(item));
     }
 
     /** Style labels on visible designs with how many carry each, most used first - the app's style filter. */

@@ -83,6 +83,20 @@ roomSize, budgetMin, budgetMax, materials, displayOrder, badge, coverAspectRatio
 the id is derived from the URL if it is this app's own Cloudinary delivery URL. A supplied id that does not match its URL → 400.
 Images dropped by an update, and all images of a deleted item, are queued for Cloudinary destruction.
 
+**Design detail extras (optional, both create and replace):**
+```json
+"hotspots": [ { "x": 0.62, "y": 0.31, "title": "Wall-Mounted Planter Grid", "body": "optional, <= 240 chars" } ],
+"materialDetails": [ { "name": "Wall-Mounted Planters", "finish": "Powder-Coated", "description": "...", "suitability": "...", "alternative": "..." } ]
+```
+* `hotspots` (max 8): pins on the cover photo (`images[0]`). `x`/`y` are fractions 0..1 from the left/top (required); `title`
+  required ≤ 60; `body` ≤ 240. List order = pin number. Sending pins without any image → 400.
+* `materialDetails` (max 12): `name` required ≤ 100; `finish` ≤ 60, `description` ≤ 300, `suitability` ≤ 150, `alternative` ≤ 150.
+* **Omitted = kept, `[]` = cleared** (unlike the rest of the PUT body, which is a full replacement). Exception: if the cover
+  image changes and `hotspots` is not sent, the pins are **dropped** so they never sit on a different photo. Resend pins to keep
+  them on the new cover. Materials are never dropped by a cover change.
+* Returned (omitted when empty) by `GET /portfolio/{id}`, create/replace responses and `GET /explore/designs/{id}`; the explore
+  list is unchanged. Same visibility, caching and cleanup rules as the rest of the design.
+
 **Publish / unpublish:** `PATCH /portfolio/{id}/status` `{ "status": "DRAFT" }` (or `ACTIVE`). A DRAFT disappears from
 `/explore/**` and from professional matching immediately (server caches are cleared).
 
@@ -96,7 +110,9 @@ Admin list `GET /portfolio?category=&search=&style=&professionalId=&status=&page
   Only ACTIVE designs in visible categories (category and its parent active). `category` includes subcategories.
 * `GET /explore/designs/{id}` → `{id,title,description,categoryId,categoryName,coverImageUrl,coverAspectRatio,badge,styleTags[],`
   **`images[]`** (complete gallery of URLs, ordered, cover first)`,priceEstimate,areaSqft,projectDuration,roomSize,budgetMin,budgetMax,materials,createdAt}`
+  `hotspots[]` and `materialDetails[]` (see above; each omitted when empty)
   (no `summary` / `imageCount`; empty fields omitted). 404 for drafts / hidden categories.
+
 
 * `GET /explore/styles` → `[{name,count}]`, most used first. Same visibility rules, computed with one `GROUP BY` query.
 * All URLs are the exact Cloudinary `secure_url`s the dashboard saved.

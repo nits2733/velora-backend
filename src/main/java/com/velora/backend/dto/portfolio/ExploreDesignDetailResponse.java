@@ -28,6 +28,20 @@ public record ExploreDesignDetailResponse(
         BigDecimal budgetMin,
         BigDecimal budgetMax,
         String materials,
-        Instant createdAt
+        Instant createdAt,
+        List<DesignHotspot> hotspots,
+        List<MaterialDetail> materialDetails
 ) {
+
+    /** The shape before hotspots and material details. */
+    public ExploreDesignDetailResponse(Long id, String title, String description, Long categoryId, String categoryName,
+                                       String coverImageUrl, BigDecimal coverAspectRatio, String badge,
+                                       List<String> styleTags, List<String> images, BigDecimal priceEstimate,
+                                       BigDecimal areaSqft, String projectDuration, String roomSize,
+                                       BigDecimal budgetMin, BigDecimal budgetMax, String materials, Instant createdAt) {
+        this(id, title, description, categoryId, categoryName, coverImageUrl, coverAspectRatio, badge, styleTags,
+                images, priceEstimate, areaSqft, projectDuration, roomSize, budgetMin, budgetMax, materials,
+                createdAt, null, null);
+    }
 }
+

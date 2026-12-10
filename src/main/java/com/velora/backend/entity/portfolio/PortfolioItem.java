@@ -115,8 +115,21 @@ public class PortfolioItem {
     @OrderBy("sortOrder ASC")
     private List<PortfolioItemStyleTag> styleTags = new ArrayList<>();
 
+    /** Numbered pins on the cover photo, in order (the position is the pin number). Belong to {@code images[0]}. */
+    @Builder.Default
+    @OneToMany(mappedBy = "portfolioItem", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private List<PortfolioItemHotspot> hotspots = new ArrayList<>();
+
+    /** The material & finish inspector entries, in order. */
+    @Builder.Default
+    @OneToMany(mappedBy = "portfolioItem", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private List<PortfolioItemMaterialDetail> materialDetails = new ArrayList<>();
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
+
     private Instant createdAt;
 
     @LastModifiedDate

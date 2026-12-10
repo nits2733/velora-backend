@@ -1,5 +1,7 @@
 package com.velora.backend.service.portfolio;
 
+import com.velora.backend.dto.portfolio.DesignHotspot;
+import com.velora.backend.dto.portfolio.MaterialDetail;
 import com.velora.backend.dto.portfolio.PortfolioItemResponse;
 import com.velora.backend.dto.portfolio.PortfolioListItemResponse;
 import com.velora.backend.dto.portfolio.PortfolioSearchFilter;
@@ -11,7 +13,10 @@ import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.portfolio.Category;
 import com.velora.backend.entity.portfolio.InteriorDesignDetails;
 import com.velora.backend.entity.portfolio.PortfolioItem;
+import com.velora.backend.entity.portfolio.PortfolioItemHotspot;
 import com.velora.backend.entity.portfolio.PortfolioItemImage;
+import com.velora.backend.entity.portfolio.PortfolioItemMaterialDetail;
+
 import com.velora.backend.entity.portfolio.PortfolioItemStyleTag;
 import com.velora.backend.entity.portfolio.PortfolioStatus;
 import com.velora.backend.entity.user.Role;
@@ -352,6 +357,7 @@ public class PortfolioItemService {
         item.setCoverAspectRatio(request.coverAspectRatio());
 
         List<ImageRef> images = imagesFrom(request);
+        String previousCover = item.getCoverImageUrl();
         Set<String> released = publicIdsOf(item);
         item.getImages().clear();
         for (int i = 0; i < images.size(); i++) {
@@ -361,6 +367,8 @@ public class PortfolioItemService {
         item.setCoverImageUrl(images.isEmpty() ? null : images.get(0).url());
         item.setCoverImagePublicId(images.isEmpty() ? null : images.get(0).publicId());
         // Whatever the item held before and no longer holds is queued for destruction (after this commits).
+        applyHotspots(item, request.hotspots(), !java.util.Objects.equals(previousCover, item.getCoverImageUrl()));
+        applyMaterialDetails(item, request.materialDetails());
         cleanupService.markAttached(publicIdsOf(item));
         released.removeAll(publicIdsOf(item));
         cleanupService.enqueue(released);
@@ -373,6 +381,43 @@ public class PortfolioItemService {
         }
 
         applyInteriorDesignDetails(item, request, tags);
+    }
+
+    /**
+     * Pins belong to the cover photo. Sent (even empty): replaces them. Omitted: kept - unless the cover changed,
+     * in which case they are dropped, so a pin never ends up on a different picture.
+     */
+    private static void applyHotspots(PortfolioItem item, List<DesignHotspot> hotspots, boolean coverChanged) {
+        if (hotspots == null) {
+            if (coverChanged) {
+                item.getHotspots().clear();
+            }
+            return;
+        }
+        if (!hotspots.isEmpty() && item.getCoverImageUrl() == null) {
+            throw new IllegalArgumentException("hotspots need a cover image: add at least one image");
+        }
+        item.getHotspots().clear();
+        for (int i = 0; i < hotspots.size(); i++) {
+            DesignHotspot spot = hotspots.get(i);
+            item.getHotspots().add(PortfolioItemHotspot.builder().portfolioItem(item).x(spot.x()).y(spot.y())
+                    .title(spot.title().trim()).body(Text.trimToNull(spot.body())).sortOrder(i).build());
+        }
+    }
+
+    /** Sent (even empty): replaces the material details. Omitted: kept. */
+    private static void applyMaterialDetails(PortfolioItem item, List<MaterialDetail> details) {
+        if (details == null) {
+            return;
+        }
+        item.getMaterialDetails().clear();
+        for (int i = 0; i < details.size(); i++) {
+            MaterialDetail d = details.get(i);
+            item.getMaterialDetails().add(PortfolioItemMaterialDetail.builder().portfolioItem(item)
+                    .name(d.name().trim()).finish(Text.trimToNull(d.finish())).description(Text.trimToNull(d.description()))
+                    .suitability(Text.trimToNull(d.suitability())).alternative(Text.trimToNull(d.alternative()))
+                    .sortOrder(i).build());
+        }
     }
 
     /** The list wins; a client that only knows the single cover field gets a one-image gallery. */

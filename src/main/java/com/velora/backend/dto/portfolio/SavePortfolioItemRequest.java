@@ -1,7 +1,9 @@
 package com.velora.backend.dto.portfolio;
 
 import com.velora.backend.entity.portfolio.PortfolioStatus;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
+
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -46,8 +48,26 @@ public record SavePortfolioItemRequest(
         @Min(0) @Max(9999) Integer displayOrder,
         @Size(max = 40) String badge,
         @DecimalMin("0.1") @DecimalMax("10") BigDecimal coverAspectRatio,
-        @Size(max = 10) List<@Size(max = 500) String> imagePublicIds
+        @Size(max = 10) List<@Size(max = 500) String> imagePublicIds,
+        @Size(max = 8) List<@Valid DesignHotspot> hotspots,
+        @Size(max = 12) List<@Valid MaterialDetail> materialDetails
 ) {
+
+    /**
+     * The shape before {@code hotspots} and {@code materialDetails}. On an update, those two keep their stored
+     * value when omitted (null) and are cleared by an empty list - except that replacing the cover photo drops the
+     * pins when none are sent, because they would sit on a different picture.
+     */
+    public SavePortfolioItemRequest(String title, String description, Long categoryId, String coverImageUrl,
+                                    String styleTag, BigDecimal priceEstimate, PortfolioStatus status,
+                                    List<String> images, List<String> styleTags, BigDecimal areaSqft,
+                                    String projectDuration, String roomSize, BigDecimal budgetMin,
+                                    BigDecimal budgetMax, String materials, Integer displayOrder, String badge,
+                                    BigDecimal coverAspectRatio, List<String> imagePublicIds) {
+        this(title, description, categoryId, coverImageUrl, styleTag, priceEstimate, status, images, styleTags,
+                areaSqft, projectDuration, roomSize, budgetMin, budgetMax, materials, displayOrder, badge,
+                coverAspectRatio, imagePublicIds, null, null);
+    }
 
     /**
      * The shape before {@code imagePublicIds}. Optional on the wire: when omitted, each image's Cloudinary public
