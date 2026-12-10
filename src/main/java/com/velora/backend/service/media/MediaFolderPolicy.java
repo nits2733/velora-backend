@@ -18,7 +18,7 @@ public class MediaFolderPolicy {
 
     /** First path segments reserved for admin-managed content. */
     static final Set<String> ADMIN_ONLY_ROOTS = Set.of("portfolio", "portfolio-covers", "portfolio-gallery",
-            "categories", "category");
+            "categories", "category", "offers");
 
     /** The professionals' own portfolio submissions: a separate namespace from the admin catalogue. */
     public static final String PROFESSIONAL_PORTFOLIO_ROOT = "pro-portfolio";

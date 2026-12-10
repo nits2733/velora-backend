@@ -1,5 +1,6 @@
 package com.velora.backend.service.media;
 
+import com.velora.backend.repository.offer.OfferRepository;
 import com.velora.backend.config.MediaCleanupProperties;
 import com.velora.backend.entity.media.CleanupStatus;
 import com.velora.backend.entity.media.CloudinaryCleanupTask;
@@ -46,6 +47,7 @@ public class CloudinaryCleanupService {
     private final CloudinaryUploadRepository uploadRepository;
     private final CategoryRepository categoryRepository;
     private final PortfolioItemRepository portfolioItemRepository;
+    private final OfferRepository offerRepository;
     private final MediaUploadService mediaUploadService;
     private final MediaCleanupProperties properties;
 
@@ -119,6 +121,7 @@ public class CloudinaryCleanupService {
     /** Whether any record still points at this asset. */
     public boolean isReferenced(String publicId) {
         return categoryRepository.existsByImagePublicId(publicId)
+                || offerRepository.existsByImagePublicId(publicId)
                 || portfolioItemRepository.existsByCoverImagePublicId(publicId)
                 || portfolioItemRepository.existsByImagesImagePublicId(publicId);
     }

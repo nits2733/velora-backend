@@ -37,6 +37,7 @@ class CloudinaryCleanupServiceTest {
     @Mock private com.velora.backend.repository.media.CloudinaryUploadRepository uploadRepository;
     @Mock private CategoryRepository categoryRepository;
     @Mock private PortfolioItemRepository portfolioItemRepository;
+    @Mock private com.velora.backend.repository.offer.OfferRepository offerRepository;
     @Mock private MediaUploadService mediaUploadService; // never the real Cloudinary
 
     private final MediaCleanupProperties properties = new MediaCleanupProperties();
@@ -44,7 +45,7 @@ class CloudinaryCleanupServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CloudinaryCleanupService(taskRepository, uploadRepository, categoryRepository, portfolioItemRepository,
+        service = new CloudinaryCleanupService(taskRepository, uploadRepository, categoryRepository, portfolioItemRepository, offerRepository,
                 mediaUploadService, properties);
     }
 

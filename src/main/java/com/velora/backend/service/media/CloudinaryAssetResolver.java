@@ -26,9 +26,9 @@ public class CloudinaryAssetResolver {
      * inspiration, vision images and anything else under {@code velora/} are never touched.
      */
     public static final List<String> MANAGED_FOLDERS = List.of("portfolio", "categories", "category",
-            "portfolio-covers", "portfolio-gallery", "pro-portfolio");
+            "portfolio-covers", "portfolio-gallery", "pro-portfolio", "offers");
 
-    private static final String MANAGED = "velora/(?:portfolio|categories|category|portfolio-covers|portfolio-gallery|pro-portfolio)/";
+    private static final String MANAGED = "velora/(?:portfolio|categories|category|portfolio-covers|portfolio-gallery|pro-portfolio|offers)/";
     private static final Pattern DELIVERY_URL = Pattern.compile(
             "^https://res\\.cloudinary\\.com/([^/]+)/image/upload/(?:v[0-9]+/)?(" + MANAGED + "[A-Za-z0-9_/-]+)\\.[A-Za-z0-9]+$");
     private static final Pattern PUBLIC_ID = Pattern.compile("^" + MANAGED + "[A-Za-z0-9_/-]{1,460}$");

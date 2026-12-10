@@ -31,7 +31,16 @@ class MediaFolderPolicyTest {
     }
 
     @Test
+    void offerImagesAreAdminOnlyAndTracked() {
+        assertThat(policy.authorize("offers", Role.ADMIN)).isEqualTo("offers");
+        assertThatThrownBy(() -> policy.authorize("offers", Role.CUSTOMER)).isInstanceOf(UnauthorizedActionException.class);
+        assertThatThrownBy(() -> policy.authorize("offers/home", Role.PROFESSIONAL)).isInstanceOf(UnauthorizedActionException.class);
+        assertThat(policy.isTrackedCatalogueFolder("offers")).isTrue();
+    }
+
+    @Test
     void otherWorkflowsStayOpenAndUnsafeNamesAreRejected() {
+
         assertThat(policy.authorize("avatars", Role.CUSTOMER)).isEqualTo("avatars");
         assertThat(policy.authorize(null, Role.CUSTOMER)).isEqualTo("uploads");
         assertThat(policy.isTrackedCatalogueFolder("avatars")).isFalse();

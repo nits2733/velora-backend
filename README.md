@@ -318,6 +318,12 @@ only if that fails too.
 | GET | `/admin/system/status` | ADMIN | Live `{checkedAt, overall, components[api, database, storage, notifications]}`, each `{status UP/WARNING/DOWN/UNKNOWN, latencyMs?, detail, since?}`. No uptime percentage — nothing records history |
 | GET | `/admin/audit-log?action=&actorId=&from=&to=&zone=&page=&size=` | ADMIN | Paged admin actions, newest first: `{id, actorId?, actorName, action, actionLabel, summary, targetType?, targetId?, createdAt}`. History starts at deploy; only instrumented actions appear |
 | GET | `/admin/audit-log/actions` | ADMIN | `[{code, label}]` for the filter dropdown |
+| GET | `/offers/active` | Public | Live home-banner offers (`[]` when none), `Cache-Control: max-age=60`. See `docs/OFFERS_API.md` |
+| GET | `/admin/offers` | ADMIN | Every offer with computed `status` LIVE / SCHEDULED / EXPIRED / OFF |
+| POST | `/admin/offers` | ADMIN | Create an offer (`title`, `targetType` required; optional price block `originalPrice`/`price`/`priceLabel`/`footnote`; SERVICE/CATEGORY need an active category id in `targetValue`) |
+| PUT | `/admin/offers/{id}` | ADMIN | Omitted field keeps its value, explicit `null` clears a nullable one |
+| PATCH | `/admin/offers/{id}/active` | ADMIN | `{ "active": bool }` publish / unpublish |
+| DELETE | `/admin/offers/{id}` | ADMIN | Delete; image queued for cleanup |
 | POST | `/admin/quotations/{id}/reminder` | ADMIN | Notify the customer that a quotation is waiting for their answer → the quotation. `409` unless it is SENT (an expired one still can be chased); `429` if a reminder was already sent in the last 24 hours |
 | GET | `/admin/stats/requests-by-day?from=&to=&zone=` | ADMIN | One row per day for `from..to` inclusive (`yyyy-MM-dd`, at most 180 days): `{date, created, completed, cancelled}`. `completed`/`cancelled` are counted on the day of the transition (from the booking timeline); days are cut in the optional IANA `zone`, default UTC |
 | GET | `/admin/stats/summary` | ADMIN | Headline numbers: `avgTimeToAssignMinutes` (request → first assignment, over the last 30 days; reassignments do not count; absent when there is no data), `assignedSampleSize`, `windowDays`, and `avgRating`/`ratingCount` (platform-wide, weighted by each professional's review count; absent before the first review) || GET | `/admin/activity?limit=` | ADMIN | Newest booking events across the platform (default 20, at most 50) from the booking timeline: `{id, bookingId, eventType, fromStatus, toStatus, note, createdAt}` |
@@ -473,6 +479,8 @@ migration, is a new `V{n}__description.sql` file.
 | V39 | `admin_alerts_and_assignment_declines.sql` | Adds `booking_assignment_declines` (admin-recorded declines, admin-only), `notifications.decline_reason` and an index on `(recipient_id, type, created_at)` |
 | V40 | `reports_city_cancellation_codes_indexes.sql` | Adds `bookings.city` (backfilled from `location`), `bookings.cancellation_reason_code` + `cancelled_by` (old cancelled rows `UNKNOWN`), and indexes for the report scans |
 | V41 | `admin_settings_audit_log.sql` | `users.last_login_at` + `password_changed_at`; `admin_settings` satellite (display title/location + the two alert toggles); `admin_audit_log`; `bookings.sla_alert_sent_at` |
+| V42 | `offers.sql` | `offers` table for the customer-app home banner (target type/value, schedule window, on/off switch, sort order, Cloudinary image + public id) |
+| V43 | `offer_pricing.sql` | Optional price block on `offers`: `original_price`, `price`, `price_label`, `footnote` |
 
 ## 💡 Design Notes / Extensibility
 

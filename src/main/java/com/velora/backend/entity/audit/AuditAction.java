@@ -24,7 +24,10 @@ public enum AuditAction {
     PASSWORD_CHANGED("Changed their password"),
     SESSIONS_REVOKED("Signed out of all devices"),
     PROFILE_UPDATED("Updated their profile"),
-    PREFERENCES_UPDATED("Updated notification preferences");
+    PREFERENCES_UPDATED("Updated notification preferences"),
+    OFFER_SAVED("Saved a home offer"),
+    OFFER_VISIBILITY("Published or unpublished a home offer"),
+    OFFER_DELETED("Deleted a home offer");
 
     private final String label;
 
