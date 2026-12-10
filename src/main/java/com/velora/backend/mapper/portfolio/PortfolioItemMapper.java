@@ -51,7 +51,8 @@ public class PortfolioItemMapper {
                 category.getParent() != null ? category.getParent().getId() : null, children,
                 category.isActive(), category.getDisplayOrder(), category.getIcon(), category.getBlurb(),
                 category.getScope(), category.getBrowseGroup(),
-                category.getTypicalJobs() == null ? List.of() : List.copyOf(category.getTypicalJobs()));
+                category.getTypicalJobs() == null ? List.of() : List.copyOf(category.getTypicalJobs()),
+                category.getImagePublicId());
     }
 
     /** The compact form embedded in a booking; deliberately without owner, counts or status. */
@@ -124,7 +125,11 @@ public class PortfolioItemMapper {
                 activeBookingRefCount,
                 item.getDisplayOrder(),
                 item.getBadge(),
-                item.getCoverAspectRatio()
+                item.getCoverAspectRatio(),
+                item.getCoverImagePublicId(),
+                item.getImages().stream()
+                        .map(image -> new PortfolioItemResponse.ImageAsset(image.getImageUrl(), image.getImagePublicId(), image.getSortOrder()))
+                        .toList()
         );
     }
 

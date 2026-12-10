@@ -70,6 +70,10 @@ public class PortfolioItem {
     @Column(name = "cover_image_url", length = 1000)
     private String coverImageUrl;
 
+    /** Cloudinary public id of the cover (the first gallery image); null for legacy / external images. */
+    @Column(name = "cover_image_public_id", length = 500)
+    private String coverImagePublicId;
+
     @OneToOne(mappedBy = "portfolioItem", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private InteriorDesignDetails interiorDesignDetails;
 

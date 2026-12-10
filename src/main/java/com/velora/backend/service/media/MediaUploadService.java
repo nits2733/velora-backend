@@ -18,6 +18,12 @@ public interface MediaUploadService {
     void validate(MultipartFile file);
 
 
+    /**
+     * Destroys an image on Cloudinary. A missing asset counts as success (it is already gone).
+     * @throws com.velora.backend.exception.MediaUploadException when Cloudinary cannot be reached or refuses
+     */
+    void deleteImage(String publicId);
+
     /** Uploads already-in-memory image bytes (e.g. AI-generated output); no multipart validation applies. */
     MediaUploadResponse uploadImageBytes(byte[] bytes, String contentType, String folder);
 }

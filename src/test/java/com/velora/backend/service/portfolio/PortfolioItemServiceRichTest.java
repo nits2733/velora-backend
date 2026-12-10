@@ -63,7 +63,7 @@ class PortfolioItemServiceRichTest {
     @BeforeEach
     void setUp() {
         service = new PortfolioItemService(portfolioItemRepository, new PortfolioItemMapper(), userRepository,
-                categoryRepository, bookingRepository);
+                categoryRepository, bookingRepository, com.velora.backend.service.media.MediaTestSupport.resolver(), org.mockito.Mockito.mock(com.velora.backend.service.media.CloudinaryCleanupService.class));
         lenient().when(userRepository.findById(3L)).thenReturn(Optional.of(owner));
         lenient().when(categoryRepository.findById(8L)).thenReturn(Optional.of(kitchen));
         lenient().when(portfolioItemRepository.save(any(PortfolioItem.class))).thenAnswer(inv -> inv.getArgument(0));

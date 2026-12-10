@@ -28,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(MediaUploadController.class)
 @WebLayerTest
+@org.springframework.context.annotation.Import(com.velora.backend.service.media.MediaFolderPolicy.class)
 class MediaUploadControllerWebTest {
 
     @Autowired
@@ -38,6 +39,9 @@ class MediaUploadControllerWebTest {
 
     @MockBean
     private RateLimiterService rateLimiterService;
+
+    @MockBean
+    private com.velora.backend.service.media.CloudinaryCleanupService cleanupService;
 
     @Test
     void authenticatedUserCanUploadImageSuccessfully() throws Exception {
@@ -61,8 +65,10 @@ class MediaUploadControllerWebTest {
         mockMvc.perform(multipart("/api/media/upload")
                         .file(file)
                         .param("folder", "portfolio")
-                        .with(as(1L, Role.PROFESSIONAL)))
+                        .with(as(1L, Role.ADMIN)))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.secure_url").value("https://res.cloudinary.com/velora/image/upload/sample.jpg"))
+                .andExpect(jsonPath("$.public_id").value("velora/portfolio/sample"))
                 .andExpect(jsonPath("$.secureUrl").value("https://res.cloudinary.com/velora/image/upload/sample.jpg"))
                 .andExpect(jsonPath("$.publicId").value("velora/portfolio/sample"))
                 .andExpect(jsonPath("$.format").value("jpg"))
@@ -109,7 +115,39 @@ class MediaUploadControllerWebTest {
     }
 
     @Test
+    void professionalCannotUploadToAdminManagedFolders() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "a.jpg", "image/jpeg", "x".getBytes());
+        for (String folder : new String[] {"portfolio", "Portfolio", "categories", "portfolio/covers"}) {
+            mockMvc.perform(multipart("/api/media/upload").file(file).param("folder", folder)
+                            .with(as(1L, Role.PROFESSIONAL)))
+                    .andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(mediaUploadService);
+    }
+
+    @Test
+    void customerAndProfessionalKeepAvatarAndInspirationUploads() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "a.jpg", "image/jpeg", "x".getBytes());
+        when(mediaUploadService.uploadImage(any(), anyString())).thenReturn(
+                new MediaUploadResponse("https://res.cloudinary.com/velora/image/upload/a.jpg", "velora/avatars/a", "jpg", 1L, 1, 1));
+
+        mockMvc.perform(multipart("/api/media/upload").file(file).param("folder", "avatars")
+                        .with(as(2L, Role.PROFESSIONAL))).andExpect(status().isCreated());
+        mockMvc.perform(multipart("/api/media/upload").file(file).param("folder", "inspiration")
+                        .with(as(3L, Role.CUSTOMER))).andExpect(status().isCreated());
+    }
+
+    @Test
+    void unsafeFolderNamesAreRejectedWith400() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "a.jpg", "image/jpeg", "x".getBytes());
+        mockMvc.perform(multipart("/api/media/upload").file(file).param("folder", "../etc")
+                        .with(as(1L, Role.ADMIN))).andExpect(status().isBadRequest());
+        verifyNoInteractions(mediaUploadService);
+    }
+
+    @Test
     void invalidFileTypeReturns400BadRequest() throws Exception {
+
         MockMultipartFile file = new MockMultipartFile(
                 "file",
                 "malicious.exe",

@@ -15,4 +15,9 @@ public interface FileStorageService {
      *                   never derived from user input directly, only from a fixed enum
      */
     String store(MultipartFile file, String subfolder);
+
+    /** True when files go to durable cloud storage; false for the local-disk fallback (lost on redeploy). */
+    default boolean isRemote() {
+        return false;
+    }
 }

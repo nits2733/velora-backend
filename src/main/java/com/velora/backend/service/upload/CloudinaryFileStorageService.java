@@ -29,6 +29,11 @@ public class CloudinaryFileStorageService implements FileStorageService {
     }
 
     @Override
+    public boolean isRemote() {
+        return true;
+    }
+
+    @Override
     @SuppressWarnings("unchecked")
     public String store(MultipartFile file, String subfolder) {
         ImageUploadValidator.validate(file);

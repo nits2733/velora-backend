@@ -5,6 +5,7 @@ import com.velora.backend.dto.portfolio.PortfolioListItemResponse;
 import com.velora.backend.dto.portfolio.PortfolioSearchFilter;
 import com.velora.backend.dto.portfolio.PortfolioStatsResponse;
 import com.velora.backend.dto.portfolio.SavePortfolioItemRequest;
+import com.velora.backend.dto.portfolio.UpdatePortfolioStatusRequest;
 import com.velora.backend.entity.portfolio.PortfolioStatus;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.security.UserPrincipal;
@@ -21,7 +22,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -109,6 +112,15 @@ public class PortfolioItemController {
         return ResponseEntity.ok(principal.getRole() == Role.ADMIN
                 ? portfolioItemService.updateAsAdmin(id, professionalId, request)
                 : portfolioItemService.update(principal.getId(), id, request));
+    }
+
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Publish (ACTIVE) or unpublish (DRAFT) an item without resending it (admin only). "
+            + "A DRAFT is hidden from the customer app and from professional matching")
+    public ResponseEntity<PortfolioItemResponse> updateStatus(@PathVariable Long id,
+                                                              @Valid @RequestBody UpdatePortfolioStatusRequest request) {
+        return ResponseEntity.ok(portfolioItemService.updateStatus(id, request.status()));
     }
 
     @DeleteMapping("/{id}")

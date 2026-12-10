@@ -25,6 +25,8 @@ import com.velora.backend.repository.portfolio.CategoryRepository;
 import com.velora.backend.repository.portfolio.PortfolioItemRepository;
 import com.velora.backend.repository.portfolio.PortfolioItemSpecifications;
 import com.velora.backend.repository.user.UserRepository;
+import com.velora.backend.service.media.CloudinaryAssetResolver;
+import com.velora.backend.service.media.CloudinaryCleanupService;
 import com.velora.backend.util.PageResponse;
 import com.velora.backend.util.Text;
 import lombok.RequiredArgsConstructor;
@@ -67,6 +69,8 @@ public class PortfolioItemService {
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
     private final BookingRepository bookingRepository;
+    private final CloudinaryAssetResolver assetResolver;
+    private final CloudinaryCleanupService cleanupService;
 
     /**
      * The admin's card grid. {@code sortBy} is createdAt (default), updatedAt, title, priceEstimate, or
@@ -277,7 +281,33 @@ public class PortfolioItemService {
                     "This portfolio item is referenced by an existing booking and cannot be deleted");
         }
 
+        Set<String> released = publicIdsOf(item);
         portfolioItemRepository.delete(item);
+        // Queued in this transaction; the scheduler destroys them after commit, unless another record shares one.
+        cleanupService.enqueue(released);
+    }
+
+    /**
+     * Publish (ACTIVE) or unpublish (DRAFT) without resending the rest of the item. A DRAFT disappears from the
+     * customer app and from professional matching; ACTIVE shows it again.
+     */
+    @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
+    @Transactional
+    public PortfolioItemResponse updateStatus(Long itemId, PortfolioStatus status) {
+        PortfolioItem item = findItem(itemId);
+        item.setStatus(status);
+        return toDetail(portfolioItemRepository.save(item));
+    }
+
+    /** The Cloudinary assets an item holds: its cover plus every gallery image. */
+    private static Set<String> publicIdsOf(PortfolioItem item) {
+        Set<String> ids = new java.util.LinkedHashSet<>();
+        if (item.getCoverImagePublicId() != null) {
+            ids.add(item.getCoverImagePublicId());
+        }
+        item.getImages().stream().map(PortfolioItemImage::getImagePublicId)
+                .filter(java.util.Objects::nonNull).forEach(ids::add);
+        return ids;
     }
 
     private PortfolioItem findItem(Long itemId) {
@@ -321,12 +351,20 @@ public class PortfolioItemService {
         item.setBadge(Text.trimToNull(request.badge()));
         item.setCoverAspectRatio(request.coverAspectRatio());
 
-        List<String> images = imagesFrom(request);
+        List<ImageRef> images = imagesFrom(request);
+        Set<String> released = publicIdsOf(item);
         item.getImages().clear();
         for (int i = 0; i < images.size(); i++) {
-            item.getImages().add(PortfolioItemImage.builder().portfolioItem(item).imageUrl(images.get(i)).sortOrder(i).build());
+            item.getImages().add(PortfolioItemImage.builder().portfolioItem(item)
+                    .imageUrl(images.get(i).url()).imagePublicId(images.get(i).publicId()).sortOrder(i).build());
         }
-        item.setCoverImageUrl(images.isEmpty() ? null : images.get(0));
+        item.setCoverImageUrl(images.isEmpty() ? null : images.get(0).url());
+        item.setCoverImagePublicId(images.isEmpty() ? null : images.get(0).publicId());
+        // Whatever the item held before and no longer holds is queued for destruction (after this commits).
+        cleanupService.markAttached(publicIdsOf(item));
+        released.removeAll(publicIdsOf(item));
+        cleanupService.enqueue(released);
+
 
         List<String> tags = tagsFrom(request);
         item.getStyleTags().clear();
@@ -338,12 +376,28 @@ public class PortfolioItemService {
     }
 
     /** The list wins; a client that only knows the single cover field gets a one-image gallery. */
-    private static List<String> imagesFrom(SavePortfolioItemRequest request) {
-        if (request.images() != null) {
-            return cleaned(request.images());
+    private List<ImageRef> imagesFrom(SavePortfolioItemRequest request) {
+        if (request.images() == null) {
+            String cover = Text.trimToNull(request.coverImageUrl());
+            return cover == null ? List.of() : List.of(new ImageRef(cover, assetResolver.resolve(cover, null)));
         }
-        String cover = Text.trimToNull(request.coverImageUrl());
-        return cover == null ? List.of() : List.of(cover);
+        List<String> ids = request.imagePublicIds();
+        if (ids != null && ids.size() != request.images().size()) {
+            throw new IllegalArgumentException("imagePublicIds must have one entry per image (use null for none)");
+        }
+        List<ImageRef> result = new ArrayList<>();
+        Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < request.images().size(); i++) {
+            String url = Text.trimToNull(request.images().get(i));
+            if (url != null && seen.add(url.toLowerCase(Locale.ROOT))) {
+                result.add(new ImageRef(url, assetResolver.resolve(url, ids == null ? null : ids.get(i))));
+            }
+        }
+        return result;
+    }
+
+    /** An image URL with the Cloudinary public id behind it, when that is known. */
+    private record ImageRef(String url, String publicId) {
     }
 
     private static List<String> tagsFrom(SavePortfolioItemRequest request) {

@@ -8,6 +8,7 @@ import com.velora.backend.entity.portfolio.InteriorDesignDetails;
 import com.velora.backend.entity.portfolio.PortfolioItem;
 import com.velora.backend.entity.portfolio.PortfolioItemImage;
 import com.velora.backend.entity.portfolio.PortfolioItemStyleTag;
+
 import com.velora.backend.entity.portfolio.PortfolioStatus;
 import com.velora.backend.exception.ResourceNotFoundException;
 import com.velora.backend.repository.portfolio.PortfolioItemRepository;
@@ -22,11 +23,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 
 /**
  * The customer-facing view of the portfolio: designs that are ACTIVE and whose category is switched on, with
@@ -92,22 +89,9 @@ public class ExploreService {
     @Cacheable(value = "exploreStyles", key = "'styles'")
     @Transactional(readOnly = true)
     public List<StyleCount> styles() {
-        Map<String, long[]> counts = new HashMap<>();
-        Map<String, String> spelling = new HashMap<>();
-        for (PortfolioItem item : portfolioItemRepository.findAllByOrderByIdDesc()) {
-            if (item.getStatus() != PortfolioStatus.ACTIVE || !categoryVisible(item)) {
-                continue;
-            }
-            for (PortfolioItemStyleTag tag : item.getStyleTags()) {
-                String key = tag.getTag().toLowerCase(Locale.ROOT);
-                counts.computeIfAbsent(key, k -> new long[1])[0]++;
-                spelling.putIfAbsent(key, tag.getTag());
-            }
-        }
-        return counts.entrySet().stream()
-                .map(entry -> new StyleCount(spelling.get(entry.getKey()), entry.getValue()[0]))
-                .sorted(Comparator.comparingLong(StyleCount::count).reversed()
-                        .thenComparing(style -> style.name().toLowerCase(Locale.ROOT)))
+        // One GROUP BY query in the database (visibility rules included) instead of loading every design.
+        return portfolioItemRepository.countVisibleStyleTags().stream()
+                .map(row -> new StyleCount(row.tag(), row.count()))
                 .toList();
     }
 

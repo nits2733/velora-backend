@@ -50,6 +50,10 @@ public class Category {
     @Column(name = "image_url", length = 1000)
     private String imageUrl;
 
+    /** Cloudinary public id of {@link #imageUrl}; null for legacy / external images, which are never destroyed. */
+    @Column(name = "image_public_id", length = 500)
+    private String imagePublicId;
+
     /** A hidden category disappears from the customer app (with its subcategories and designs) but is kept. */
     @Builder.Default
     @Column(nullable = false)

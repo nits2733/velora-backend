@@ -77,8 +77,43 @@ public class CloudinaryMediaService implements MediaUploadService {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
+    public void deleteImage(String publicId) {
+        if (!CloudinaryAssetResolver.isManaged(publicId)) {
+            throw new MediaUploadException("Refusing to destroy an asset outside the managed catalogue folders");
+
+        }
+        try {
+            Map<String, Object> result = cloudinary.uploader().destroy(publicId,
+                    ObjectUtils.asMap("resource_type", "image", "invalidate", true));
+            Object outcome = result == null ? null : result.get("result");
+            // "ok" = destroyed, "not found" = already gone; anything else is a failure worth retrying.
+            if (!"ok".equals(outcome) && !"not found".equals(outcome)) {
+                throw new MediaUploadException("Cloudinary refused to destroy " + publicId + ": " + outcome);
+            }
+        } catch (MediaUploadException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Cloudinary destroy failed for {}: {}", publicId, e.getMessage());
+            throw new MediaUploadException("Failed to delete media from cloud storage", e);
+        }
+    }
+
+    @Override
     public void validate(MultipartFile file) {
         validateFile(file);
+    }
+
+    /** True when the leading bytes are those of a JPEG, PNG or WebP file - the declared content type is not trusted. */
+    static boolean looksLikeSupportedImage(byte[] b) {
+        if (b == null || b.length < 12) {
+            return false;
+        }
+        boolean jpeg = (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF;
+        boolean png = (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+        boolean webp = b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P';
+        return jpeg || png || webp;
     }
 
     private void validateFile(MultipartFile file) {
@@ -94,6 +129,14 @@ public class CloudinaryMediaService implements MediaUploadService {
         String contentType = file.getContentType();
         if (contentType == null || !mediaUploadProperties.getAllowedContentTypes().contains(contentType.toLowerCase())) {
             throw new MediaUploadException("Invalid file type '" + contentType + "'. Only JPEG, PNG, and WebP images are allowed.");
+        }
+
+        try {
+            if (!looksLikeSupportedImage(file.getBytes())) {
+                throw new MediaUploadException("File content is not a valid JPEG, PNG, or WebP image");
+            }
+        } catch (IOException e) {
+            throw new MediaUploadException("Failed to read uploaded file", e);
         }
     }
 }

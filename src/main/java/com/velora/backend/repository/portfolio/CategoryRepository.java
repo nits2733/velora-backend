@@ -13,6 +13,8 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
 
     boolean existsByParentId(Long parentId);
 
+    boolean existsByImagePublicId(String imagePublicId);
+
     boolean existsByParentIsNullAndNameIgnoreCase(String name);
 
     boolean existsByParentIsNullAndNameIgnoreCaseAndIdNot(String name, Long id);

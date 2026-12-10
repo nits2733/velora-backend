@@ -38,6 +38,8 @@ class PortfolioItemServiceTest {
     @Mock
     private PortfolioItemRepository portfolioItemRepository;
     @Mock
+    private com.velora.backend.service.media.CloudinaryCleanupService cleanupService;
+    @Mock
     private UserRepository userRepository;
     @Mock
     private CategoryRepository categoryRepository;
@@ -54,7 +56,7 @@ class PortfolioItemServiceTest {
     @BeforeEach
     void setUp() {
         portfolioItemService = new PortfolioItemService(
-                portfolioItemRepository, portfolioItemMapper, userRepository, categoryRepository, bookingRepository);
+                portfolioItemRepository, portfolioItemMapper, userRepository, categoryRepository, bookingRepository, com.velora.backend.service.media.MediaTestSupport.resolver(), cleanupService);
 
         professional = User.builder().id(3L).fullName("Rebrand Plumber").role(Role.PROFESSIONAL).build();
         paintingCategory = Category.builder().id(8L).name("Painting").build();

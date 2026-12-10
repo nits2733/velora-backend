@@ -24,13 +24,22 @@ public record CategoryResponse(
         String blurb,
         String scope,
         String browseGroup,
-        List<String> typicalJobs
+        List<String> typicalJobs,
+        String imagePublicId
 ) {
 
     /** The shape before presentation fields existed. */
     public CategoryResponse(Long id, String name, String description, ServiceGroup serviceGroup, String imageUrl,
                             Long parentId, List<CategoryResponse> subcategories) {
         this(id, name, description, serviceGroup, imageUrl, parentId, subcategories,
-                true, null, null, null, null, null, List.of());
+                true, null, null, null, null, null, List.of(), null);
+    }
+
+    /** The shape before {@code imagePublicId} (the Cloudinary id behind {@code imageUrl}, null for legacy images). */
+    public CategoryResponse(Long id, String name, String description, ServiceGroup serviceGroup, String imageUrl,
+                            Long parentId, List<CategoryResponse> subcategories, boolean active, Integer displayOrder,
+                            String icon, String blurb, String scope, String browseGroup, List<String> typicalJobs) {
+        this(id, name, description, serviceGroup, imageUrl, parentId, subcategories, active, displayOrder, icon,
+                blurb, scope, browseGroup, typicalJobs, null);
     }
 }

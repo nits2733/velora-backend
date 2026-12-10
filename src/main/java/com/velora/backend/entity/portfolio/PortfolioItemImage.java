@@ -36,6 +36,10 @@ public class PortfolioItemImage {
     @Column(name = "image_url", nullable = false, length = 1000)
     private String imageUrl;
 
+    /** Cloudinary public id of {@link #imageUrl}; null for legacy / external images. */
+    @Column(name = "image_public_id", length = 500)
+    private String imagePublicId;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 }

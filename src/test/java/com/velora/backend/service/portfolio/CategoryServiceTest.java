@@ -40,6 +40,8 @@ class CategoryServiceTest {
     private BookingRepository bookingRepository;
     @Mock
     private PortfolioItemRepository portfolioItemRepository;
+    @Mock
+    private com.velora.backend.service.media.CloudinaryCleanupService cleanupService;
 
     private final PortfolioItemMapper portfolioItemMapper = new PortfolioItemMapper();
 
@@ -52,7 +54,7 @@ class CategoryServiceTest {
     @BeforeEach
     void setUp() {
         categoryService = new CategoryService(categoryRepository, bookingRepository,
-                portfolioItemRepository, portfolioItemMapper);
+                portfolioItemRepository, portfolioItemMapper, com.velora.backend.service.media.MediaTestSupport.resolver(), cleanupService);
 
         kitchen = Category.builder().id(1L).name("Kitchen").serviceGroup(ServiceGroup.HOME_PROJECT).build();
         plumbing = Category.builder().id(2L).name("Plumbing").serviceGroup(ServiceGroup.INDIVIDUAL_SERVICE).build();

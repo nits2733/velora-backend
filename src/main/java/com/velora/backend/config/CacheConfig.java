@@ -6,6 +6,7 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 
 import java.util.concurrent.TimeUnit;
 
@@ -14,9 +15,12 @@ import java.util.concurrent.TimeUnit;
  * are cached and evicted whenever an admin saves (see the {@code @CacheEvict} on the category and portfolio
  * services). The time limits are only a safety net for a change made behind the application's back, such as a
  * migration.
+ * <p>
+ * {@code order} puts the cache advice just outside the transaction advice, so an {@code @CacheEvict} runs after the
+ * admin's transaction has committed - evicting before the commit would let a concurrent read re-cache the old data.
  */
 @Configuration
-@EnableCaching
+@EnableCaching(order = Ordered.LOWEST_PRECEDENCE - 1)
 public class CacheConfig {
 
     @Bean

@@ -19,7 +19,8 @@ import java.util.List;
  * without the graph each row cost several extra round trips. The gallery and style tags are collections and are
  * batch-fetched (see {@code hibernate.default_batch_fetch_size}).
  */
-public interface PortfolioItemRepository extends JpaRepository<PortfolioItem, Long>, JpaSpecificationExecutor<PortfolioItem> {
+public interface PortfolioItemRepository extends JpaRepository<PortfolioItem, Long>, JpaSpecificationExecutor<PortfolioItem>,
+        PortfolioStyleStats {
 
     @Override
     @EntityGraph(attributePaths = {"category", "professional", "professional.professionalProfile", "interiorDesignDetails"})
@@ -42,6 +43,13 @@ public interface PortfolioItemRepository extends JpaRepository<PortfolioItem, Lo
     List<PortfolioItem> findByProfessionalIdAndStatus(Long professionalId, PortfolioStatus status);
 
     boolean existsByCategoryId(Long categoryId);
+
+    List<PortfolioItem> findByCategoryId(Long categoryId);
+
+    boolean existsByCoverImagePublicId(String coverImagePublicId);
+
+    /** Any gallery image with this Cloudinary public id (shared-asset check). */
+    boolean existsByImagesImagePublicId(String imagePublicId);
 
     List<PortfolioItem> findByProfessionalId(Long professionalId);
 }

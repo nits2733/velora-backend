@@ -38,7 +38,7 @@ class CategoryPresentationTest {
 
     @BeforeEach
     void setUp() {
-        service = new CategoryService(categoryRepository, bookingRepository, portfolioItemRepository, new PortfolioItemMapper());
+        service = new CategoryService(categoryRepository, bookingRepository, portfolioItemRepository, new PortfolioItemMapper(), com.velora.backend.service.media.MediaTestSupport.resolver(), org.mockito.Mockito.mock(com.velora.backend.service.media.CloudinaryCleanupService.class));
         lenient().when(categoryRepository.save(any(Category.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 

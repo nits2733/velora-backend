@@ -31,6 +31,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -184,15 +185,16 @@ class ExploreServiceTest {
 
     @Test
     void stylesCountOnlyVisibleActiveDesignsIgnoringCaseMostUsedFirst() {
-        Category hidden = Category.builder().id(4L).name("Hidden").active(false).build();
-        when(portfolioItemRepository.findAllByOrderByIdDesc()).thenReturn(List.of(
-                design(1, kitchen, PortfolioStatus.ACTIVE, "d", "Japandi", "Warm Minimal"),
-                design(2, kitchen, PortfolioStatus.ACTIVE, "d", "japandi"),
-                design(3, kitchen, PortfolioStatus.DRAFT, "d", "Draft Only"),
-                design(4, hidden, PortfolioStatus.ACTIVE, "d", "Hidden Only")));
+        // The visibility rules and the counting happen in the database (see PortfolioQueriesJpaTest); the service
+        // only maps the aggregated rows and must never load whole designs.
+        when(portfolioItemRepository.countVisibleStyleTags()).thenReturn(List.of(
+                new com.velora.backend.repository.portfolio.PortfolioStyleStats.StyleTagCount("Japandi", 2),
+                new com.velora.backend.repository.portfolio.PortfolioStyleStats.StyleTagCount("Warm Minimal", 1)));
 
         List<StyleCount> styles = service.styles();
 
         assertThat(styles).containsExactly(new StyleCount("Japandi", 2), new StyleCount("Warm Minimal", 1));
+        verify(portfolioItemRepository, never()).findAllByOrderByIdDesc();
+
     }
 }
