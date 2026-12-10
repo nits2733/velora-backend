@@ -16,4 +16,8 @@ public class NotificationProperties {
 
     /** How long an urgent request may wait for a professional before it counts as overdue (from when it was created). */
     private Duration urgentSla = Duration.ofMinutes(30);
+
+    /** Whether the background sweep that raises "urgent request overdue" alerts runs ({@code app.notifications.sla-alerts-enabled}). */
+    private boolean slaAlertsEnabled = true;
+
 }

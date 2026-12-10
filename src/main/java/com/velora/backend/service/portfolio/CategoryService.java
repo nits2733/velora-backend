@@ -1,5 +1,7 @@
 package com.velora.backend.service.portfolio;
 
+import com.velora.backend.aspect.Audited;
+import com.velora.backend.entity.audit.AuditAction;
 import com.velora.backend.dto.portfolio.CategoryResponse;
 import com.velora.backend.dto.portfolio.CategoryReassignResponse;
 import com.velora.backend.dto.portfolio.CreateCategoryRequest;
@@ -54,6 +56,7 @@ public class CategoryService {
 
     @CacheEvict(value = {"categories", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
+    @Audited(action = AuditAction.CATEGORY_CREATED, targetType = "CATEGORY", summary = "Created a category")
     public CategoryResponse createCategory(CreateCategoryRequest request) {
         Category category = Category.builder()
                 .name(request.name().trim())
@@ -90,6 +93,7 @@ public class CategoryService {
     // portfolioSearch pages embed the category name, so a rename/re-parent must evict them too
     @CacheEvict(value = {"categories", "portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
+    @Audited(action = AuditAction.CATEGORY_UPDATED, targetType = "CATEGORY", targetIdArg = 0, summary = "Updated category #{0}")
     public CategoryResponse updateCategory(Long id, UpdateCategoryRequest request) {
         Category category = findOrThrow(id);
         String name = request.name().trim();
@@ -136,6 +140,7 @@ public class CategoryService {
 
     @CacheEvict(value = {"categories", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
+    @Audited(action = AuditAction.CATEGORY_DELETED, targetType = "CATEGORY", targetIdArg = 0, summary = "Deleted category #{0}")
     public void deleteCategory(Long id) {
         Category category = findOrThrow(id);
         assertDeletable(category);
@@ -162,6 +167,7 @@ public class CategoryService {
      */
     @CacheEvict(value = {"categories", "portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
+    @Audited(action = AuditAction.CATEGORY_UPDATED, targetType = "CATEGORY", targetIdArg = 0, summary = "Updated category #{0}")
     public CategoryResponse patchCategory(Long id, PatchCategoryRequest request) {
         Category category = findOrThrow(id);
         if (request.name() != null) {
@@ -229,6 +235,7 @@ public class CategoryService {
      */
     @CacheEvict(value = {"categories", "portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
+    @Audited(action = AuditAction.CATEGORY_PORTFOLIO_REASSIGNED, targetType = "CATEGORY", targetIdArg = 0, summary = "Moved portfolio items out of category #{0}")
     public CategoryReassignResponse reassignPortfolio(Long sourceId, ReassignCategoryRequest request) {
         if (sourceId.equals(request.targetCategoryId())) {
             throw new IllegalArgumentException("Target category must differ from the source category");

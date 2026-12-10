@@ -165,10 +165,12 @@ public class BookingController {
                                                    @PathVariable Long id,
                                                    @Valid @RequestBody(required = false) ReasonRequest request) {
         String reason = request == null ? null : request.reason();
+        var code = request == null ? null : request.reasonCode();
         if (principal.getRole() == Role.ADMIN) {
-            return ResponseEntity.ok(bookingService.cancelAsAdmin(id, reason));
+            return ResponseEntity.ok(bookingService.cancelAsAdmin(id, reason, code));
         }
-        return ResponseEntity.ok(bookingService.cancel(principal.getId(), id, reason));
+        return ResponseEntity.ok(bookingService.cancel(principal.getId(), id, reason, code));
+
     }
 
     @PatchMapping("/{id}/status")

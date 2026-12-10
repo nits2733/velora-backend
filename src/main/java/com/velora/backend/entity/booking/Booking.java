@@ -104,9 +104,27 @@ public class Booking {
     @Column(name = "cancellation_reason", length = 300)
     private String cancellationReason;
 
+    /** Normalized from the address (or sent by the app); null when unknown. See CityResolver. */
+    @Column(length = 80)
+    private String city;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancellation_reason_code", length = 30)
+    private CancellationReasonCode cancellationReasonCode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancelled_by", length = 20)
+    private CancelledBy cancelledBy;
+
+
+    /** When the "urgent request is overdue" alert went out; null until then. Keeps the sweeper from alerting twice. */
+    @Column(name = "sla_alert_sent_at")
+    private Instant slaAlertSentAt;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
 
     @LastModifiedDate
     @Column(name = "updated_at", nullable = false)

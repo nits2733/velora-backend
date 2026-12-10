@@ -13,4 +13,10 @@ public interface PushSender {
      * @return tokens the provider reported as permanently dead (app uninstalled, token revoked)
      */
     List<String> send(List<String> tokens, String title, String body, Map<String, Object> data);
+
+    /** Recent delivery health, for the admin system-status card. Senders that do not track it report unknown. */
+    default PushStatus status() {
+        return PushStatus.unknown();
+    }
+
 }

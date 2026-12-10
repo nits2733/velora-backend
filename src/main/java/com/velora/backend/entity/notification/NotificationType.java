@@ -14,5 +14,7 @@ public enum NotificationType {
     /** To the professional: an admin approved, rejected or suspended their account. */
     PROFESSIONAL_APPROVAL_UPDATED,
     /** To admins: the professional they assigned turned the job down (recorded by an admin); the booking is back in the pool. */
-    ASSIGNMENT_DECLINED
+    ASSIGNMENT_DECLINED,
+    /** To admins (who have not muted it): an urgent request has waited past the SLA with no professional assigned. */
+    URGENT_SLA_BREACHED
 }

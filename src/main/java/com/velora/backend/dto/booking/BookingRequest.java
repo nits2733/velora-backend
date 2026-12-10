@@ -34,8 +34,19 @@ public record BookingRequest(
         @Size(max = 150) String location,
         List<@Size(max = 1000) String> inspirationImageUrls,
         Boolean urgent,
-        Long portfolioItemId
+        Long portfolioItemId,
+        /** Optional; when absent the city is derived from {@code location}. */
+        @Size(max = 80) String city
 ) {
+
+    /** The shape before a request could carry a city. */
+    public BookingRequest(RequestType requestType, Instant scheduledAt, String notes, Long categoryId,
+                          String preferredStyle, BigDecimal budgetMin, BigDecimal budgetMax,
+                          BookingTimeline preferredTimeline, String location, List<String> inspirationImageUrls,
+                          Boolean urgent, Long portfolioItemId) {
+        this(requestType, scheduledAt, notes, categoryId, preferredStyle, budgetMin, budgetMax, preferredTimeline,
+                location, inspirationImageUrls, urgent, portfolioItemId, null);
+    }
 
     /** The shape before a request could point at a design. */
     public BookingRequest(RequestType requestType, Instant scheduledAt, String notes, Long categoryId,
@@ -43,6 +54,7 @@ public record BookingRequest(
                           BookingTimeline preferredTimeline, String location, List<String> inspirationImageUrls,
                           Boolean urgent) {
         this(requestType, scheduledAt, notes, categoryId, preferredStyle, budgetMin, budgetMax, preferredTimeline,
-                location, inspirationImageUrls, urgent, null);
+                location, inspirationImageUrls, urgent, null, null);
+
     }
 }

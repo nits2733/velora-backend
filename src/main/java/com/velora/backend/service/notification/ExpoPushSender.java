@@ -1,5 +1,6 @@
 package com.velora.backend.service.notification;
 
+import java.time.Instant;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +24,8 @@ public class ExpoPushSender implements PushSender {
 
     private final RestClient restClient;
     private final boolean enabled;
+    private volatile Instant lastSuccessAt;
+    private volatile Instant lastFailureAt;
 
     public ExpoPushSender(@Qualifier("expoPushRestClient") RestClient expoPushRestClient,
                           @Value("${app.push.enabled:true}") boolean enabled) {
@@ -40,15 +43,23 @@ public class ExpoPushSender implements PushSender {
             List<String> batch = tokens.subList(from, Math.min(from + BATCH_SIZE, tokens.size()));
             try {
                 dead.addAll(sendBatch(batch, title, body, data));
+                lastSuccessAt = Instant.now();
             } catch (Exception e) {
+                lastFailureAt = Instant.now();
                 log.warn("Push batch of {} failed: {}", batch.size(), e.getMessage());
             }
         }
         return dead;
     }
 
+    @Override
+    public PushStatus status() {
+        return new PushStatus(enabled, lastSuccessAt, lastFailureAt);
+    }
+
     @SuppressWarnings("unchecked")
-    private List<String> sendBatch(List<String> batch, String title, String body, Map<String, Object> data) {
+    private List<String> sendBatch(
+List<String> batch, String title, String body, Map<String, Object> data) {
         List<Map<String, Object>> messages = batch.stream()
                 .<Map<String, Object>>map(token -> Map.of(
                         "to", token,

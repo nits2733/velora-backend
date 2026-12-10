@@ -32,7 +32,11 @@ public class CacheConfig {
                 Caffeine.newBuilder().expireAfterWrite(60, TimeUnit.SECONDS).maximumSize(200).build());
         manager.registerCustomCache("exploreDesigns",
                 Caffeine.newBuilder().expireAfterWrite(10, TimeUnit.MINUTES).maximumSize(500).build());
+        // Admin Reports: aggregations over a date window, fine to be a minute stale.
+        manager.registerCustomCache("adminReports",
+                Caffeine.newBuilder().expireAfterWrite(60, TimeUnit.SECONDS).maximumSize(300).build());
         manager.registerCustomCache("exploreStyles",
+
                 Caffeine.newBuilder().expireAfterWrite(10, TimeUnit.MINUTES).maximumSize(5).build());
         return manager;
     }

@@ -215,15 +215,34 @@ class BookingControllerWebTest {
                         .content("{\"reason\":\"Changed my plans\"}"))
                 .andExpect(status().isOk());
 
-        verify(bookingService).cancel(7L, 5L, "Changed my plans");
+        verify(bookingService).cancel(7L, 5L, "Changed my plans", null);
+    }
+
+    @Test
+    void cancelPassesTheReasonCodeThrough() throws Exception {
+        mockMvc.perform(patch("/api/bookings/5/cancel").with(as(7L, Role.CUSTOMER))
+                        .contentType("application/json")
+                        .content("{\"reason\":\"Too dear\",\"reasonCode\":\"PRICE_MISMATCH\"}"))
+                .andExpect(status().isOk());
+
+        verify(bookingService).cancel(7L, 5L, "Too dear",
+                com.velora.backend.entity.booking.CancellationReasonCode.PRICE_MISMATCH);
+    }
+
+    @Test
+    void anUnknownReasonCodeIsA400() throws Exception {
+        mockMvc.perform(patch("/api/bookings/5/cancel").with(as(7L, Role.CUSTOMER))
+                        .contentType("application/json").content("{\"reasonCode\":\"BORED\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
     void cancelStillWorksWithNoBodyAtAll() throws Exception {
+
         mockMvc.perform(patch("/api/bookings/5/cancel").with(as(7L, Role.CUSTOMER)))
                 .andExpect(status().isOk());
 
-        verify(bookingService).cancel(7L, 5L, null);
+        verify(bookingService).cancel(7L, 5L, null, null);
     }
 
     @Test

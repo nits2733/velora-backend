@@ -1,5 +1,7 @@
 package com.velora.backend.service.user;
 
+import com.velora.backend.aspect.Audited;
+import com.velora.backend.entity.audit.AuditAction;
 import com.velora.backend.dto.user.AdminCustomerFilter;
 import com.velora.backend.dto.user.AdminCustomerResponse;
 import com.velora.backend.dto.user.AdminCustomerStatsResponse;
@@ -140,6 +142,7 @@ public class AdminCustomerService {
 
     /** Saves the admin's private note; an empty note clears it. */
     @Transactional
+    @Audited(action = AuditAction.CUSTOMER_NOTE, targetType = "CUSTOMER", targetIdArg = 0, summary = "Edited the note on customer #{0}")
     public AdminCustomerResponse setNote(Long customerId, String note) {
         User customer = findCustomer(customerId);
         CustomerAdminProfile profile = profileFor(customer);
@@ -152,6 +155,7 @@ public class AdminCustomerService {
 
     /** Flag a customer for review (or clear the flag). A flag changes nothing the customer can see or do. */
     @Transactional
+    @Audited(action = AuditAction.CUSTOMER_FLAG, targetType = "CUSTOMER", targetIdArg = 0, summary = "Set flagged={1} on customer #{0}")
     public AdminCustomerResponse setFlag(Long customerId, boolean flagged, String reason) {
         User customer = findCustomer(customerId);
         CustomerAdminProfile profile = profileFor(customer);
@@ -168,6 +172,7 @@ public class AdminCustomerService {
      * reassigns those deliberately.
      */
     @Transactional
+    @Audited(action = AuditAction.CUSTOMER_STATUS, targetType = "CUSTOMER", targetIdArg = 0, summary = "Set customer #{0} to {1}")
     public AdminCustomerResponse setStatus(Long customerId, AccountStatus status, String reason) {
         User customer = findCustomer(customerId);
         if (customer.getAccountStatus() == status) {

@@ -459,7 +459,45 @@ class BookingServiceTest {
     }
 
     @Test
+    void aCustomerCancellationRecordsTheCodeAndWhoCancelled() {
+        Booking booking = Booking.builder().id(31L).customer(customer).requestType(RequestType.INDIVIDUAL_SERVICE)
+                .status(BookingStatus.PENDING_ASSIGNMENT).scheduledAt(Instant.now()).build();
+        when(bookingRepository.findById(31L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(i -> i.getArgument(0));
+
+        bookingService.cancel(1L, 31L, "too dear", com.velora.backend.entity.booking.CancellationReasonCode.PRICE_MISMATCH);
+
+        assertThat(booking.getCancellationReasonCode()).isEqualTo(com.velora.backend.entity.booking.CancellationReasonCode.PRICE_MISMATCH);
+        assertThat(booking.getCancelledBy()).isEqualTo(com.velora.backend.entity.booking.CancelledBy.CUSTOMER);
+    }
+
+    @Test
+    void aCancellationWithOnlyTextCountsAsOtherAndAnAdminOneSaysSo() {
+        Booking booking = Booking.builder().id(32L).customer(customer).requestType(RequestType.INDIVIDUAL_SERVICE)
+                .status(BookingStatus.PENDING_ASSIGNMENT).scheduledAt(Instant.now()).build();
+        when(bookingRepository.findById(32L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any(Booking.class))).thenAnswer(i -> i.getArgument(0));
+
+        bookingService.cancelAsAdmin(32L, "phoned in");
+
+        assertThat(booking.getCancellationReasonCode()).isEqualTo(com.velora.backend.entity.booking.CancellationReasonCode.OTHER);
+        assertThat(booking.getCancelledBy()).isEqualTo(com.velora.backend.entity.booking.CancelledBy.ADMIN);
+    }
+
+    @Test
+    void unknownCannotBeSentAsACancellationCode() {
+        Booking booking = Booking.builder().id(33L).customer(customer).requestType(RequestType.INDIVIDUAL_SERVICE)
+                .status(BookingStatus.PENDING_ASSIGNMENT).scheduledAt(Instant.now()).build();
+        when(bookingRepository.findById(33L)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> bookingService.cancel(1L, 33L, null, com.velora.backend.entity.booking.CancellationReasonCode.UNKNOWN))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PENDING_ASSIGNMENT);
+    }
+
+    @Test
     void recordingADeclineFreesTheBookingAndKeepsTheHistoryAdminOnly() {
+
         Booking booking = Booking.builder()
                 .id(21L).customer(customer).professional(professional).requestType(RequestType.INDIVIDUAL_SERVICE)
                 .status(BookingStatus.PENDING).scheduledAt(Instant.now()).build();

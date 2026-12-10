@@ -1,5 +1,7 @@
 package com.velora.backend.service.notification;
 
+import com.velora.backend.entity.user.Role;
+import com.velora.backend.repository.user.AdminSettingsRepository;
 import com.velora.backend.config.NotificationProperties;
 import com.velora.backend.dto.notification.NotificationFilter;
 import com.velora.backend.dto.notification.NotificationResponse;
@@ -44,6 +46,7 @@ public class NotificationService {
     private final BookingRepository bookingRepository;
     private final NotificationProperties properties;
     private final PushDispatcher pushDispatcher;
+    private final AdminSettingsRepository adminSettingsRepository;
 
     @Transactional
     public void create(User recipient, NotificationType type, String title, String body, Long relatedBookingId) {
@@ -53,6 +56,9 @@ public class NotificationService {
     @Transactional
     public void create(User recipient, NotificationType type, String title, String body, Long relatedBookingId,
                        String declineReason) {
+        if (isMutedByAdmin(recipient, type)) {
+            return;
+        }
         Notification notification = Notification.builder()
                 .recipient(recipient)
                 .type(type)
@@ -67,7 +73,20 @@ public class NotificationService {
         pushAfterCommit(recipient.getId(), title, body, relatedBookingId);
     }
 
-    /** The phone must not buzz for a change that then rolls back, so push only once the transaction commits. */
+    /** An admin can switch off the sign-up and SLA alerts in Settings; every other alert is always delivered. */
+    private boolean isMutedByAdmin(User recipient, NotificationType type) {
+        if (recipient.getRole() != Role.ADMIN
+                || (type != NotificationType.PROFESSIONAL_SIGNUP && type != NotificationType.URGENT_SLA_BREACHED)) {
+            return false;
+        }
+        return adminSettingsRepository.findById(recipient.getId())
+                .map(s -> type == NotificationType.PROFESSIONAL_SIGNUP
+                        ? !s.isNotifyProfessionalSignups() : !s.isNotifySlaAlerts())
+                .orElse(false);
+    }
+
+    /** The phone must not buzz
+ for a change that then rolls back, so push only once the transaction commits. */
     private void pushAfterCommit(Long userId, String title, String body, Long relatedBookingId) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             pushDispatcher.dispatch(userId, title, body, relatedBookingId);

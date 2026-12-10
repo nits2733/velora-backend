@@ -3401,3 +3401,26 @@ The provider format is partly verified (one real call accepted the sd3 multipart
 - Provider failures carry a `VisionFailureCategory` (MODERATION / UNAVAILABLE incl. 402, 408, 429, 5xx, timeouts / GENERIC); the processor maps it to one of three constant user messages and never surfaces provider text.
 - `VisionPromptBuilder` writes an edit-style prompt ("Interior photograph of the same <room>, renovated in a/an <style> style. ...") with correct a/an articles. `negativePrompt(Preservation)`: PRESERVE_ORIGINAL and BALANCED include layout/opening terms, CREATIVE does not; all include people, distortion, watermark and blur terms. The processor re-derives the preservation from the job's saved `preferences` JSON (no migration; missing or malformed falls back to BALANCED; legacy jobs get no negative prompt). Wording and the 0.30/0.50/0.70 strengths are uncalibrated hypotheses pending real-image evaluation.
 - Deployment: for the 512 MB instance a JVM setting such as `-XX:MaxRAMPercentage=70` is recommended (Dockerfile and render.yaml untouched).
+
+---
+
+## 29. Admin Settings: Audit Log, Preferences, SLA Sweep
+
+**Audit log.** `@Audited(action, targetType, targetIdArg, summary)` on a service method makes `AuditAspect` write one
+`admin_audit_log` row through `AuditLogService.record` *after the method returns normally*. The actor comes from the
+`SecurityContext`, and nothing is written unless that actor is an ADMIN (the same method may be reached by other
+roles), so no service signature carries "who did it". `summary` is a template over argument ids (`{0}`, `{1}`),
+never free text. A failed audit write is logged and swallowed - it can never undo the action. To audit another
+action: add a value to `AuditAction` and annotate the service method.
+
+**Preferences.** `admin_settings` is a satellite of `users` (one optional row per admin; no row = defaults, both
+alerts on). The mute is applied in one place - `NotificationService.create` skips `PROFESSIONAL_SIGNUP` /
+`URGENT_SLA_BREACHED` for an admin who switched that alert off - so no caller needs to know about preferences.
+
+**SLA sweep.** `UrgentSlaScheduler` (every `app.notifications.sla-sweep-interval`, default 1 min) calls
+`UrgentSlaAlertService.alertOverdue`: urgent `PENDING_ASSIGNMENT` bookings older than `app.notifications.urgent-sla`
+with `sla_alert_sent_at` null get one `URGENT_SLA_BREACHED` alert per admin, then `sla_alert_sent_at` is stamped
+(also when every admin muted it) so each booking alerts at most once.
+
+**System status.** `SystemStatusService` probes the database (connection ping), Cloudinary (ping, cached 60 s) and
+reads the push sender's last outcome (`PushSender.status()`); there is no stored history, hence no uptime %.

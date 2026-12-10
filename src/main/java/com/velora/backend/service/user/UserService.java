@@ -1,5 +1,10 @@
 package com.velora.backend.service.user;
 
+import com.velora.backend.aspect.Audited;
+import com.velora.backend.entity.audit.AuditAction;
+import com.velora.backend.entity.user.AdminSettings;
+import com.velora.backend.repository.user.AdminSettingsRepository;
+import java.time.Instant;
 import com.velora.backend.dto.user.UpdateProfileRequest;
 import com.velora.backend.dto.user.UserProfileResponse;
 import com.velora.backend.entity.booking.BookingStatus;
@@ -44,6 +49,7 @@ public class UserService {
     private final MoodboardItemRepository moodboardItemRepository;
     private final VisionJobRepository visionJobRepository;
     private final OtpRepository otpRepository;
+    private final AdminSettingsRepository adminSettingsRepository;
 
     /** Requests still in flight - deleting the account under them would strand the other party. */
     private static final List<BookingStatus> OPEN_STATUSES =
@@ -55,10 +61,15 @@ public class UserService {
         ProfessionalProfile professionalProfile = user.getRole() == Role.PROFESSIONAL
                 ? professionalProfileRepository.findByUserId(userId).orElse(null)
                 : null;
-        return userMapper.toProfileResponse(user, professionalProfile);
+        return userMapper.toProfileResponse(user, professionalProfile, adminSettingsFor(user));
+    }
+
+    private AdminSettings adminSettingsFor(User user) {
+        return user.getRole() == Role.ADMIN ? adminSettingsRepository.findById(user.getId()).orElse(null) : null;
     }
 
     @Transactional
+    @Audited(action = AuditAction.PROFILE_UPDATED, targetType = "USER", targetIdArg = 0, summary = "Updated their profile")
     public UserProfileResponse updateProfile(Long userId, UpdateProfileRequest request) {
         User user = findUser(userId);
 
@@ -72,6 +83,20 @@ public class UserService {
             user.setAvatarUrl(request.avatarUrl());
         }
         userRepository.save(user);
+
+        AdminSettings adminSettings = null;
+        if (user.getRole() == Role.ADMIN) {
+            adminSettings = adminSettingsRepository.findById(userId)
+                    .orElseGet(() -> AdminSettings.builder().userId(userId).build());
+            if (request.adminTitle() != null) {
+                adminSettings.setAdminTitle(request.adminTitle().isBlank() ? null : request.adminTitle().trim());
+            }
+            if (request.location() != null) {
+                adminSettings.setLocation(request.location().isBlank() ? null : request.location().trim());
+            }
+            adminSettings.setUpdatedAt(Instant.now());
+            adminSettings = adminSettingsRepository.save(adminSettings);
+        }
 
         ProfessionalProfile professionalProfile = null;
         if (user.getRole() == Role.PROFESSIONAL) {
@@ -96,11 +121,12 @@ public class UserService {
             professionalProfile = professionalProfileRepository.save(professionalProfile);
         }
 
-        return userMapper.toProfileResponse(user, professionalProfile);
+        return userMapper.toProfileResponse(user, professionalProfile, adminSettings);
     }
 
     /**
-     * Account deletion required by the app stores. The row is anonymised rather than removed:
+     * Account deletion
+ required by the app stores. The row is anonymised rather than removed:
      * bookings, quotations and reviews reference the user, and the other party's history must
      * survive. Everything personal goes - identity, sessions, devices, notifications, moodboards,
      * AI-studio jobs. The email becomes an unreachable placeholder and the password a throwaway,

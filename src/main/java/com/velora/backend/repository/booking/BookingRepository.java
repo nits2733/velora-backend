@@ -21,7 +21,7 @@ import java.util.List;
  * (with its parent) in the same query. The list mappers read all of them for each row, and without this
  * each row cost several extra round trips - tens of seconds for one page over a remote database.
  */
-public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpecificationExecutor<Booking> {
+public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpecificationExecutor<Booking>, BookingReportQueries {
 
     String CUSTOMER = "customer";
     /** The inverse one-to-one on User is always loaded eagerly, so every user loaded separately costs one extra query. */
@@ -172,6 +172,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     long countByUrgentTrueAndStatus(BookingStatus status);
 
     long countByUrgentTrueAndStatusAndCreatedAtBefore(BookingStatus status, Instant before);
+
+    /** Urgent requests that blew the SLA and have not been alerted about yet. */
+    List<Booking> findByUrgentTrueAndStatusAndCreatedAtBeforeAndSlaAlertSentAtIsNull(BookingStatus status, Instant before);
 
 
     boolean existsByPortfolioItemId(Long portfolioItemId);

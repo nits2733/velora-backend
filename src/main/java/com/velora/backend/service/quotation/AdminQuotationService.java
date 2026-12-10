@@ -1,5 +1,7 @@
 package com.velora.backend.service.quotation;
 
+import com.velora.backend.aspect.Audited;
+import com.velora.backend.entity.audit.AuditAction;
 import com.velora.backend.dto.quotation.AdminQuotationFilter;
 import com.velora.backend.dto.quotation.AdminQuotationResponse;
 import com.velora.backend.dto.quotation.AdminQuotationStatsResponse;
@@ -149,6 +151,7 @@ public class AdminQuotationService {
      * cannot spam the customer.
      */
     @Transactional
+    @Audited(action = AuditAction.QUOTATION_REMINDER, targetType = "QUOTATION", targetIdArg = 0, summary = "Sent a reminder for quotation #{0}")
     public AdminQuotationResponse sendReminder(Long quotationId) {
         return sendReminder(quotationId, Instant.now());
     }

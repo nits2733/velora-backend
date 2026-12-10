@@ -109,7 +109,7 @@ class BookingControllerAdminWebTest {
                         .content("{\"reason\":\"Customer called\"}"))
                 .andExpect(status().isOk());
 
-        verify(bookingService).cancelAsAdmin(5L, "Customer called");
+        verify(bookingService).cancelAsAdmin(5L, "Customer called", null);
         verify(bookingService, never()).cancel(any(), any(), any());
     }
 

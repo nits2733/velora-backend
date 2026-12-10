@@ -1,5 +1,7 @@
 package com.velora.backend.service.auth;
 
+import com.velora.backend.aspect.Audited;
+import com.velora.backend.entity.audit.AuditAction;
 import com.velora.backend.config.AuthProperties;
 import com.velora.backend.entity.auth.PasswordResetToken;
 import com.velora.backend.entity.user.User;
@@ -81,6 +83,7 @@ public class PasswordService {
 
         User user = token.getUser();
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setPasswordChangedAt(Instant.now());
         userRepository.save(user);
 
         token.setUsedAt(Instant.now());
@@ -93,6 +96,7 @@ public class PasswordService {
      * Changes password for an authenticated session.
      */
     @Transactional
+    @Audited(action = AuditAction.PASSWORD_CHANGED, targetType = "USER", targetIdArg = 0, summary = "Changed their password")
     public void changePassword(Long userId, String currentPassword, String newPassword) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
@@ -106,8 +110,10 @@ public class PasswordService {
         }
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setPasswordChangedAt(Instant.now());
         userRepository.save(user);
 
         refreshTokenService.revokeAllForUser(userId);
+
     }
 }

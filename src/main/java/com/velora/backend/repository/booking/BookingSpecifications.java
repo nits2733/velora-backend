@@ -40,9 +40,15 @@ public final class BookingSpecifications {
     }
 
     public static Specification<Booking> locationContains(String city) {
-        return (root, query, cb) -> city == null || city.isBlank()
-                ? null
-                : cb.like(cb.lower(root.get("location")), "%" + city.trim().toLowerCase() + "%");
+        return (root, query, cb) -> {
+            if (city == null || city.isBlank()) {
+                return null;
+            }
+            String needle = city.trim().toLowerCase();
+            return cb.or(cb.equal(cb.lower(root.<String>get("city")), needle),
+                    cb.like(cb.lower(root.get("location")), "%" + needle + "%"));
+        };
+
     }
 
     /** Back in the pool after the assigned professional declined: awaiting assignment and has a decline on record. */

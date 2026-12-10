@@ -1,5 +1,7 @@
 package com.velora.backend.service.booking;
 
+import com.velora.backend.aspect.Audited;
+import com.velora.backend.entity.audit.AuditAction;
 import com.velora.backend.dto.booking.AdminBookingFilter;
 import com.velora.backend.dto.booking.AssignmentDeclineResponse;
 import com.velora.backend.dto.booking.BookingCountsResponse;
@@ -10,6 +12,9 @@ import com.velora.backend.entity.booking.Booking;
 import com.velora.backend.entity.booking.BookingAssignmentDecline;
 import com.velora.backend.entity.booking.BookingInspirationImage;
 import com.velora.backend.entity.booking.BookingStatus;
+import com.velora.backend.entity.booking.CancellationReasonCode;
+import com.velora.backend.entity.booking.CancelledBy;
+
 import com.velora.backend.entity.booking.BookingTimelineEvent;
 import com.velora.backend.entity.portfolio.Category;
 import com.velora.backend.entity.portfolio.PortfolioItem;
@@ -127,6 +132,7 @@ public class BookingService {
                 .budgetMax(request.budgetMax())
                 .preferredTimeline(request.preferredTimeline())
                 .location(request.location())
+                .city(CityResolver.resolve(request.city(), request.location()))
                 .scheduledAt(request.scheduledAt())
                 .status(BookingStatus.PENDING_ASSIGNMENT)
                 .notes(request.notes())
@@ -172,6 +178,7 @@ public class BookingService {
     }
 
     @Transactional
+    @Audited(action = AuditAction.BOOKING_ASSIGNED, targetType = "BOOKING", targetIdArg = 0, summary = "Assigned professional #{1} to booking GRV-{0}")
     public BookingResponse assignProfessional(Long bookingId, Long professionalId) {
         Booking booking = findBooking(bookingId);
 
@@ -201,6 +208,7 @@ public class BookingService {
      * must accept it themselves.
      */
     @Transactional
+    @Audited(action = AuditAction.BOOKING_REASSIGNED, targetType = "BOOKING", targetIdArg = 0, summary = "Reassigned booking GRV-{0} to professional #{1}")
     public BookingResponse reassignProfessional(Long bookingId, Long professionalId, String reason) {
         Booking booking = findBooking(bookingId);
 
@@ -234,6 +242,7 @@ public class BookingService {
      * Nothing is shown to the customer or the professional.
      */
     @Transactional
+    @Audited(action = AuditAction.ASSIGNMENT_DECLINE_RECORDED, targetType = "BOOKING", targetIdArg = 0, summary = "Recorded an assignment decline on booking GRV-{0}")
     public BookingResponse recordAssignmentDecline(Long bookingId, Long adminId, String reason) {
         Booking booking = findBooking(bookingId);
         if (booking.getStatus() != BookingStatus.PENDING || booking.getProfessional() == null) {
@@ -405,24 +414,38 @@ public class BookingService {
 
     @Transactional
     public BookingResponse cancel(Long customerId, Long bookingId, String reason) {
+        return cancel(customerId, bookingId, reason, null);
+    }
+
+    @Transactional
+    public BookingResponse cancel(Long customerId, Long bookingId, String reason, CancellationReasonCode code) {
         Booking booking = findBooking(bookingId);
 
         if (!booking.getCustomer().getId().equals(customerId)) {
             throw bookingNotFound(bookingId);
         }
 
-        booking = cancelBooking(booking, reason, false);
+        booking = cancelBooking(booking, reason, code, false);
         return toResponse(booking, customerId);
     }
 
     /** Velora cancelling on the customer's behalf (they phoned in, the request is unserviceable, ...). */
     @Transactional
     public BookingResponse cancelAsAdmin(Long bookingId, String reason) {
-        Booking booking = cancelBooking(findBooking(bookingId), reason, true);
+        return cancelAsAdmin(bookingId, reason, null);
+    }
+
+    @Transactional
+    @Audited(action = AuditAction.BOOKING_CANCELLED, targetType = "BOOKING", targetIdArg = 0, summary = "Cancelled booking GRV-{0}")
+    public BookingResponse cancelAsAdmin(Long bookingId, String reason, CancellationReasonCode code) {
+        Booking booking = cancelBooking(findBooking(bookingId), reason, code, true);
         return toResponse(booking, null);
     }
 
-    private Booking cancelBooking(Booking booking, String reason, boolean byAdmin) {
+    private Booking cancelBooking(Booking booking, String reason, CancellationReasonCode code, boolean byAdmin) {
+        if (code == CancellationReasonCode.UNKNOWN) {
+            throw new IllegalArgumentException("UNKNOWN is not a valid cancellation reason code");
+        }
         if (!CANCELLABLE_STATUSES.contains(booking.getStatus())) {
             throw new InvalidStateTransitionException(
                     "Cannot cancel a booking with status " + booking.getStatus());
@@ -431,6 +454,8 @@ public class BookingService {
         BookingStatus previousStatus = booking.getStatus();
         booking.setStatus(BookingStatus.CANCELLED);
         booking.setCancellationReason(Text.trimToNull(reason));
+        booking.setCancellationReasonCode(code == null ? CancellationReasonCode.OTHER : code);
+        booking.setCancelledBy(byAdmin ? CancelledBy.ADMIN : CancelledBy.CUSTOMER);
         booking = bookingRepository.save(booking);
         if (byAdmin) {
             eventRecorder.recordCancelledByAdmin(booking, previousStatus);

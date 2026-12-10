@@ -1,5 +1,7 @@
 package com.velora.backend.service.portfolio;
 
+import com.velora.backend.aspect.Audited;
+import com.velora.backend.entity.audit.AuditAction;
 import com.velora.backend.dto.portfolio.DesignHotspot;
 import com.velora.backend.dto.portfolio.MaterialDetail;
 import com.velora.backend.dto.portfolio.PortfolioItemResponse;
@@ -207,6 +209,7 @@ public class PortfolioItemService {
      */
     @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
+    @Audited(action = AuditAction.PORTFOLIO_SAVED, targetType = "PORTFOLIO_ITEM", summary = "Created a portfolio item")
     public PortfolioItemResponse createAsAdmin(Long professionalId, SavePortfolioItemRequest request) {
         User owner = professionalId == null ? null : loadProfessional(professionalId);
         PortfolioItem item = PortfolioItem.builder().professional(owner).build();
@@ -220,6 +223,7 @@ public class PortfolioItemService {
      */
     @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
+    @Audited(action = AuditAction.PORTFOLIO_SAVED, targetType = "PORTFOLIO_ITEM", targetIdArg = 0, summary = "Updated portfolio item #{0}")
     public PortfolioItemResponse updateAsAdmin(Long itemId, Long professionalId, SavePortfolioItemRequest request) {
         PortfolioItem item = findItem(itemId);
         item.setProfessional(professionalId == null ? null : loadProfessional(professionalId));
@@ -237,6 +241,7 @@ public class PortfolioItemService {
 
     @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
+    @Audited(action = AuditAction.PORTFOLIO_DELETED, targetType = "PORTFOLIO_ITEM", targetIdArg = 0, summary = "Deleted portfolio item #{0}")
     public void deleteAsAdmin(Long itemId) {
         removeItem(findItem(itemId));
     }
@@ -298,6 +303,7 @@ public class PortfolioItemService {
      */
     @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
+    @Audited(action = AuditAction.PORTFOLIO_STATUS, targetType = "PORTFOLIO_ITEM", targetIdArg = 0, summary = "Set portfolio item #{0} to {1}")
     public PortfolioItemResponse updateStatus(Long itemId, PortfolioStatus status) {
         PortfolioItem item = findItem(itemId);
         item.setStatus(status);

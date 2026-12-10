@@ -20,4 +20,8 @@ public interface ProfessionalProfileRepository extends JpaRepository<Professiona
                                                                          ProfessionalApprovalStatus approval);
 
     List<ProfessionalProfile> findByRatingCountGreaterThan(int ratingCount);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user"})
+    List<ProfessionalProfile> findByApprovalStatus(ProfessionalApprovalStatus approval);
+
 }

@@ -18,6 +18,15 @@ public record UpdateProfileRequest(
         @Min(0) @Max(80) Integer yearsExperience,
         @Size(max = 150) String specialization,
         @Size(max = 100) String city,
-        AvailabilityStatus availabilityStatus
+        AvailabilityStatus availabilityStatus,
+        /** ADMIN only, display-only. */
+        @Size(max = 80) String adminTitle,
+        /** ADMIN only, display-only. */
+        @Size(max = 100) String location
 ) {
+    public UpdateProfileRequest(String fullName, String phone, String avatarUrl, String bio, Integer yearsExperience,
+                                String specialization, String city, AvailabilityStatus availabilityStatus) {
+        this(fullName, phone, avatarUrl, bio, yearsExperience, specialization, city, availabilityStatus, null, null);
+    }
 }
+

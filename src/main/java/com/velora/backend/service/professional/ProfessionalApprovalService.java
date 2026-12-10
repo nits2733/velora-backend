@@ -1,5 +1,7 @@
 package com.velora.backend.service.professional;
 
+import com.velora.backend.aspect.Audited;
+import com.velora.backend.entity.audit.AuditAction;
 import com.velora.backend.dto.professional.ProfessionalPublicProfileResponse;
 import com.velora.backend.entity.notification.NotificationType;
 import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
@@ -40,6 +42,7 @@ public class ProfessionalApprovalService {
     private final NotificationService notificationService;
 
     @Transactional
+    @Audited(action = AuditAction.PROFESSIONAL_APPROVAL, targetType = "PROFESSIONAL", targetIdArg = 0, summary = "Set professional #{0} to {1}")
     public ProfessionalPublicProfileResponse decide(Long professionalId, ProfessionalApprovalStatus status, String reason) {
         User user = userRepository.findById(professionalId)
                 .filter(candidate -> candidate.getRole() == Role.PROFESSIONAL)

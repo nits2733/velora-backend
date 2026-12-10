@@ -1,5 +1,6 @@
 package com.velora.backend.mapper.user;
 
+import com.velora.backend.entity.user.AdminSettings;
 import com.velora.backend.dto.user.ProfessionalProfileResponse;
 import com.velora.backend.dto.user.UserProfileResponse;
 import com.velora.backend.entity.professional.ProfessionalProfile;
@@ -10,6 +11,11 @@ import org.springframework.stereotype.Component;
 public class UserMapper {
 
     public UserProfileResponse toProfileResponse(User user, ProfessionalProfile professionalProfile) {
+        return toProfileResponse(user, professionalProfile, null);
+    }
+
+    public UserProfileResponse toProfileResponse(User user, ProfessionalProfile professionalProfile,
+                                                 AdminSettings adminSettings) {
         ProfessionalProfileResponse professionalResponse = professionalProfile == null ? null
                 : new ProfessionalProfileResponse(
                         professionalProfile.getBio(),
@@ -31,7 +37,12 @@ public class UserMapper {
                 user.getAvatarUrl(),
                 user.getRole(),
                 user.getCreatedAt(),
-                professionalResponse
+                professionalResponse,
+                user.getLastLoginAt(),
+                user.getPasswordChangedAt(),
+                adminSettings == null ? null : adminSettings.getAdminTitle(),
+                adminSettings == null ? null : adminSettings.getLocation()
         );
+
     }
 }

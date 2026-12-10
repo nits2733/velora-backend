@@ -1,5 +1,8 @@
 package com.velora.backend.service.auth;
 
+import java.time.Instant;
+import com.velora.backend.aspect.Audited;
+import com.velora.backend.entity.audit.AuditAction;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.velora.backend.dto.auth.AuthResponse;
 import com.velora.backend.dto.auth.GoogleLoginRequest;
@@ -241,7 +244,7 @@ public class AuthService {
     @Transactional
     public AuthResponse refresh(String refreshToken) {
         User user = refreshTokenService.consumeAndRotate(refreshToken);
-        return issueSession(user);
+        return issueTokens(user);
     }
 
     /** Ends one session. */
@@ -252,12 +255,22 @@ public class AuthService {
 
     /** Ends every session for this user. */
     @Transactional
+    @Audited(action = AuditAction.SESSIONS_REVOKED, targetType = "USER", targetIdArg = 0, summary = "Signed out of all devices")
     public void logoutEverywhere(Long userId) {
         refreshTokenService.revokeAllForUser(userId);
     }
 
+    /** A real sign-in (password, OTP, Google): stamps the last-login time, then issues tokens. */
     private AuthResponse issueSession(User user) {
         requireNotSuspended(user);
+        user.setLastLoginAt(Instant.now());
+        return issueTokens(user);
+    }
+
+    /** Token pair only - also used by refresh, which is not a sign-in. */
+    private AuthResponse issueTokens(User user) {
+        requireNotSuspended(user);
+
         String accessToken = jwtService.generateToken(UserPrincipal.fromEntity(user));
         String refreshToken = refreshTokenService.issue(user);
 
