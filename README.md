@@ -445,7 +445,8 @@ preservation strengths `VISION_STRENGTH_PRESERVE_ORIGINAL` (0.30), `VISION_STREN
 > ⚠️ **Partly verified provider.** One real call confirmed the request shape is accepted; strength semantics and `negative_prompt` support are still unverified. `StabilityAiVisionProvider` was written without fully checking
 > Stability AI's current API; its request/response format must be verified against their docs
 > and one real call before shipping. Vision Studio has no payments or credits, only the daily limit.
-> ⚠️ **V21 is a reconstructed migration.** The Neon database has an applied V21 (`project execution tracking`, recorded checksum `-1737817665`) whose original file was never committed; `V21__project_execution_tracking.sql` is a reconstruction (equivalent schema, different checksum). `ignore-migration-patterns: *:missing` has been removed, so Flyway validation on the shared Neon DB fails with a checksum mismatch until a one-time, owner-approved `flyway repair` is run (see `.claude/V21_PRODUCTION_REPAIR_PLAN.md` and `V21_RECOVERY.md` in the Customer-Website workspace). Fresh databases are unaffected. Do not deploy this commit before that repair. If a local `.env` still sets `SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS=*:missing`, remove it.
+> ⚠️ **V22–V24 numbering is tentative.** The Neon database already has an unrelated applied V21 (`project execution tracking`) whose file is not in this repo,
+> so `V22__vision_jobs.sql`, `V23__vision_job_preferences.sql` and `V24__category_hierarchy.sql` skip past it. Locally, `SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS=*:missing` in `.env` tolerates the missing V21. Recover that file and renumber before deploying.
 
 > ⚠️ **Password reset delivery is not wired up.** `PasswordResetNotifier` currently has
 > one implementation, `LoggingPasswordResetNotifier`, which writes the reset token to the
