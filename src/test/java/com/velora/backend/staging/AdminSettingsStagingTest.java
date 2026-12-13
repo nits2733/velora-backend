@@ -46,10 +46,11 @@ class AdminSettingsStagingTest {
                 Long.class, UUID.randomUUID() + "@t.com", name, role);
     }
 
+    // timestamp WITHOUT time zone columns are read as UTC by the app: write UTC wall-clock whatever the session timezone is.
     private long overdueUrgentBooking(long customer) {
         return jdbc.queryForObject("""
                 insert into bookings (customer_id, request_type, scheduled_at, status, urgent, created_at, updated_at)
-                values (?, 'INDIVIDUAL_SERVICE', now() + interval '1 day', 'PENDING_ASSIGNMENT', true, now() - interval '90 minutes', now())
+                values (?, 'INDIVIDUAL_SERVICE', now() + interval '1 day', 'PENDING_ASSIGNMENT', true, (now() at time zone 'UTC') - interval '90 minutes', (now() at time zone 'UTC'))
                 returning id""", Long.class, customer);
     }
 

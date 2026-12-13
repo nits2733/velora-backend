@@ -41,10 +41,12 @@ class AdminAlertsStagingTest {
                 Long.class, UUID.randomUUID() + "@t.com", name, role);
     }
 
+    // created_at/updated_at are timestamp WITHOUT time zone and the app (hibernate.jdbc.time_zone=UTC) reads them as UTC:
+    // raw SQL must write UTC wall-clock whatever the JVM/session timezone is.
     private long booking(long customer, boolean urgent, String minutesAgo) {
         return jdbc.queryForObject("""
                 insert into bookings (customer_id, request_type, scheduled_at, status, urgent, created_at, updated_at)
-                values (?, 'INDIVIDUAL_SERVICE', now() + interval '1 day', 'PENDING_ASSIGNMENT', ?, now() - (?::text || ' minutes')::interval, now())
+                values (?, 'INDIVIDUAL_SERVICE', now() + interval '1 day', 'PENDING_ASSIGNMENT', ?, (now() at time zone 'UTC') - (?::text || ' minutes')::interval, (now() at time zone 'UTC'))
                 returning id""", Long.class, customer, urgent, minutesAgo);
     }
 
