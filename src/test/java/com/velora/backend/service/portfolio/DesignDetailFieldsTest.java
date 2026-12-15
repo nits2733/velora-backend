@@ -47,7 +47,7 @@ class DesignDetailFieldsTest {
 
     @BeforeEach
     void setUp() {
-        service = new PortfolioItemService(portfolioItemRepository, new PortfolioItemMapper(), userRepository,
+        service = new PortfolioItemService(org.mockito.Mockito.mock(com.velora.backend.service.media.ImageUrlPolicy.class), portfolioItemRepository, new PortfolioItemMapper(), userRepository,
                 categoryRepository, bookingRepository, MediaTestSupport.resolver(), cleanupService);
         lenient().when(categoryRepository.findById(8L)).thenReturn(Optional.of(balcony));
         lenient().when(portfolioItemRepository.save(any(PortfolioItem.class))).thenAnswer(inv -> inv.getArgument(0));

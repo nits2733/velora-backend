@@ -39,7 +39,7 @@ public class CloudinaryFileStorageService implements FileStorageService {
         ImageUploadValidator.validate(file);
 
         try {
-            Map<String, Object> result = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.asMap(
+            Map<String, Object> result = cloudinary.uploader().upload(com.velora.backend.service.media.ImageMetadataStripper.strip(file.getBytes()), ObjectUtils.asMap(
                     "folder", "velora/" + subfolder,
                     "resource_type", "image"
             ));

@@ -23,6 +23,14 @@ import java.util.List;
  */
 public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpecificationExecutor<Booking>, BookingReportQueries {
 
+    /**
+     * Takes a row lock (SELECT ... FOR UPDATE) held until the surrounding transaction ends. Called first by the
+     * state-changing booking and quotation operations so two of them on the same booking run one after the
+     * other instead of both acting on the state they read. The result is not needed; the entity it loads is.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    java.util.Optional<Booking> findWithLockById(Long id);
+
     String CUSTOMER = "customer";
     /** The inverse one-to-one on User is always loaded eagerly, so every user loaded separately costs one extra query. */
     String CUSTOMER_PROFILE = "customer.professionalProfile";

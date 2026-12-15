@@ -9,9 +9,9 @@ import java.math.BigDecimal;
 
 public record QuotationLineItemRequest(
         @NotBlank @Size(max = 300) String description,
-        @DecimalMin("0") BigDecimal quantity,
+        @DecimalMin("0") @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal quantity,
         @Size(max = 30) String unit,
-        @DecimalMin("0") BigDecimal unitPrice,
-        @NotNull @DecimalMin("0") BigDecimal amount
+        @DecimalMin("0") @jakarta.validation.constraints.Digits(integer = 10, fraction = 2) BigDecimal unitPrice,
+        @NotNull @DecimalMin("0") @jakarta.validation.constraints.Digits(integer = 10, fraction = 2) BigDecimal amount
 ) {
 }

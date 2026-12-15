@@ -38,6 +38,8 @@ public class UploadController {
     private final FileStorageService fileStorageService;
     private final CloudinaryCleanupService cleanupService;
     private final CloudinaryAssetResolver assetResolver;
+    private final com.velora.backend.service.media.MediaUploadService mediaUploadService;
+    private final com.velora.backend.service.common.RateLimiterService rateLimiterService;
 
     @PostMapping
     @Deprecated
@@ -46,6 +48,9 @@ public class UploadController {
     public ResponseEntity<UploadResponse> upload(@AuthenticationPrincipal UserPrincipal principal,
                                                   @RequestParam MultipartFile file,
                                                   @RequestParam UploadPurpose purpose) {
+        // Same checks as POST /api/media/upload: size, declared type AND file signature, plus the upload rate limit.
+        rateLimiterService.checkMediaUploadRateLimit("user:" + principal.getId());
+        mediaUploadService.validate(file);
         boolean portfolio = purpose == UploadPurpose.PORTFOLIO_COVER || purpose == UploadPurpose.PORTFOLIO_IMAGE;
         if (portfolio) {
             if (principal.getRole() != Role.ADMIN && principal.getRole() != Role.PROFESSIONAL) {

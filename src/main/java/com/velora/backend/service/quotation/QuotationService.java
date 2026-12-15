@@ -6,6 +6,7 @@ import com.velora.backend.dto.quotation.QuotationLineItemRequest;
 import com.velora.backend.dto.quotation.QuotationResponse;
 import com.velora.backend.dto.quotation.SaveQuotationRequest;
 import com.velora.backend.entity.booking.Booking;
+import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.quotation.Quotation;
 import com.velora.backend.entity.quotation.QuotationLineItem;
 import com.velora.backend.entity.quotation.QuotationStatus;
@@ -38,6 +39,7 @@ public class QuotationService {
 
     @Transactional
     public QuotationResponse saveDraft(Long professionalId, Long bookingId, SaveQuotationRequest request) {
+        lockBooking(bookingId);
         Booking booking = findBooking(bookingId);
         if (!isAssignedProfessional(professionalId, booking)) {
             throw bookingNotFound(bookingId);
@@ -64,6 +66,7 @@ public class QuotationService {
 
     @Transactional
     public QuotationResponse send(Long professionalId, Long bookingId) {
+        lockBooking(bookingId);
         Quotation quotation = findQuotationByBooking(bookingId);
         if (!isAssignedProfessional(professionalId, quotation.getBooking())) {
             throw quotationNotFound(bookingId);
@@ -135,6 +138,7 @@ public class QuotationService {
     }
 
     private QuotationResponse respond(Long customerId, Long bookingId, QuotationStatus newStatus, String reason) {
+        lockBooking(bookingId);
         Quotation quotation = findQuotationByBooking(bookingId);
 
         if (!quotation.getBooking().getCustomer().getId().equals(customerId)) {
@@ -142,6 +146,9 @@ public class QuotationService {
         }
         if (quotation.getStatus() != QuotationStatus.SENT) {
             throw new InvalidStateTransitionException("Only a sent quotation can be accepted or rejected");
+        }
+        if (quotation.getBooking().getStatus() == BookingStatus.CANCELLED) {
+            throw new InvalidStateTransitionException("This request was cancelled, so its quotation can no longer be answered");
         }
 
         quotation.setStatus(newStatus);
@@ -163,6 +170,7 @@ public class QuotationService {
         BigDecimal total = BigDecimal.ZERO;
         int sortOrder = 0;
         for (QuotationLineItemRequest itemRequest : lineItemRequests) {
+            requireAmountMatchesQuantityTimesPrice(itemRequest, sortOrder + 1);
             QuotationLineItem lineItem = QuotationLineItem.builder()
                     .quotation(quotation)
                     .description(itemRequest.description())
@@ -176,6 +184,27 @@ public class QuotationService {
             total = total.add(itemRequest.amount());
         }
         quotation.setTotalAmount(total);
+    }
+
+    /** Serialises state changes on one booking and its quotation (see BookingRepository.findWithLockById). */
+    private void lockBooking(Long bookingId) {
+        bookingRepository.findWithLockById(bookingId);
+    }
+
+    /**
+     * When a line states both a quantity and a unit price, its amount must be exactly their product (to the
+     * paisa) - otherwise the printed "2 x 500" could total anything. A line with only an amount (a lump sum)
+     * is unaffected.
+     */
+    private static void requireAmountMatchesQuantityTimesPrice(QuotationLineItemRequest item, int lineNumber) {
+        if (item.quantity() == null || item.unitPrice() == null) {
+            return;
+        }
+        BigDecimal expected = item.quantity().multiply(item.unitPrice()).setScale(2, java.math.RoundingMode.HALF_UP);
+        if (item.amount().setScale(2, java.math.RoundingMode.HALF_UP).compareTo(expected) != 0) {
+            throw new IllegalArgumentException(
+                    "Line " + lineNumber + ": amount must equal quantity x unit price (" + expected + ")");
+        }
     }
 
     private boolean isAssignedProfessional(Long professionalId, Booking booking) {

@@ -18,7 +18,7 @@ import java.util.List;
  */
 public record SaveQuotationRequest(
         @Size(max = 2000) String notes,
-        @NotNull List<@Valid QuotationLineItemRequest> lineItems,
+        @NotNull @Size(max = 50) List<@Valid QuotationLineItemRequest> lineItems,
         @Future Instant validUntil
 ) {
 }

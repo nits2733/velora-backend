@@ -55,7 +55,7 @@ class PortfolioItemServiceTest {
 
     @BeforeEach
     void setUp() {
-        portfolioItemService = new PortfolioItemService(
+        portfolioItemService = new PortfolioItemService(org.mockito.Mockito.mock(com.velora.backend.service.media.ImageUrlPolicy.class), 
                 portfolioItemRepository, portfolioItemMapper, userRepository, categoryRepository, bookingRepository, com.velora.backend.service.media.MediaTestSupport.resolver(), cleanupService);
 
         professional = User.builder().id(3L).fullName("Rebrand Plumber").role(Role.PROFESSIONAL).build();

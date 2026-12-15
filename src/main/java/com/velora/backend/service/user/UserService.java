@@ -24,7 +24,6 @@ import com.velora.backend.repository.notification.DeviceTokenRepository;
 import com.velora.backend.repository.notification.NotificationRepository;
 import com.velora.backend.repository.professional.ProfessionalProfileRepository;
 import com.velora.backend.repository.user.UserRepository;
-import com.velora.backend.repository.vision.VisionJobRepository;
 import com.velora.backend.service.auth.RefreshTokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -38,6 +37,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserService {
 
+    private final com.velora.backend.service.media.ImageUrlPolicy imageUrlPolicy;
+
     private final UserRepository userRepository;
     private final ProfessionalProfileRepository professionalProfileRepository;
     private final UserMapper userMapper;
@@ -47,7 +48,6 @@ public class UserService {
     private final DeviceTokenRepository deviceTokenRepository;
     private final NotificationRepository notificationRepository;
     private final MoodboardItemRepository moodboardItemRepository;
-    private final VisionJobRepository visionJobRepository;
     private final OtpRepository otpRepository;
     private final AdminSettingsRepository adminSettingsRepository;
 
@@ -80,6 +80,9 @@ public class UserService {
             user.setPhone(request.phone());
         }
         if (request.avatarUrl() != null) {
+            if (!request.avatarUrl().equals(user.getAvatarUrl())) {
+                imageUrlPolicy.requireOwnImage(request.avatarUrl(), "avatarUrl");
+            }
             user.setAvatarUrl(request.avatarUrl());
         }
         userRepository.save(user);
@@ -152,7 +155,6 @@ public class UserService {
         deviceTokenRepository.deleteByUserId(userId);
         notificationRepository.deleteByRecipientId(userId);
         moodboardItemRepository.deleteByUserId(userId);
-        visionJobRepository.deleteByUserId(userId);
         otpRepository.deleteByEmail(originalEmail);
 
         user.setEmail("deleted-" + userId + "@deleted.invalid");

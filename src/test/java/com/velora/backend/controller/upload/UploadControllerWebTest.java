@@ -29,6 +29,8 @@ class UploadControllerWebTest {
     @MockBean private FileStorageService fileStorageService;
     @MockBean private com.velora.backend.service.media.CloudinaryCleanupService cleanupService;
     @MockBean private com.velora.backend.service.media.CloudinaryAssetResolver assetResolver;
+    @MockBean private com.velora.backend.service.media.MediaUploadService mediaUploadService;
+    @MockBean private com.velora.backend.service.common.RateLimiterService rateLimiterService;
 
     private final MockMultipartFile file = new MockMultipartFile("file", "a.jpg", "image/jpeg", "x".getBytes());
 
@@ -66,5 +68,38 @@ class UploadControllerWebTest {
 
         mockMvc.perform(multipart("/api/uploads").file(file).param("purpose", "PORTFOLIO_COVER").with(as(1L, Role.ADMIN)))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void theLegacyRouteAppliesTheSameRateLimitAndContentChecksAsTheMediaRoute() throws Exception {
+        when(fileStorageService.store(any(), anyString())).thenReturn("https://cdn/x.jpg");
+
+        mockMvc.perform(multipart("/api/uploads").file(file).param("purpose", "AVATAR").with(as(5L, Role.CUSTOMER)))
+                .andExpect(status().isCreated());
+
+        verify(rateLimiterService).checkMediaUploadRateLimit("user:5");
+        verify(mediaUploadService).validate(any());
+    }
+
+    @Test
+    void aFileThatFailsContentValidationIsNeverStored() throws Exception {
+        org.mockito.Mockito.doThrow(new IllegalArgumentException("File content is not a supported image"))
+                .when(mediaUploadService).validate(any());
+
+        mockMvc.perform(multipart("/api/uploads").file(file).param("purpose", "AVATAR").with(as(5L, Role.CUSTOMER)))
+                .andExpect(status().isBadRequest());
+
+        verify(fileStorageService, org.mockito.Mockito.never()).store(any(), anyString());
+    }
+
+    @Test
+    void theUploadRateLimitAppliesToTheLegacyRoute() throws Exception {
+        org.mockito.Mockito.doThrow(new com.velora.backend.exception.RateLimitExceededException("Too many uploads", 60))
+                .when(rateLimiterService).checkMediaUploadRateLimit("user:5");
+
+        mockMvc.perform(multipart("/api/uploads").file(file).param("purpose", "AVATAR").with(as(5L, Role.CUSTOMER)))
+                .andExpect(status().isTooManyRequests());
+
+        verify(fileStorageService, org.mockito.Mockito.never()).store(any(), anyString());
     }
 }

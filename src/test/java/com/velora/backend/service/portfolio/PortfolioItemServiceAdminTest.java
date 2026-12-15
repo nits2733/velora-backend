@@ -48,7 +48,7 @@ class PortfolioItemServiceAdminTest {
 
     @BeforeEach
     void setUp() {
-        service = new PortfolioItemService(portfolioItemRepository, new PortfolioItemMapper(),
+        service = new PortfolioItemService(org.mockito.Mockito.mock(com.velora.backend.service.media.ImageUrlPolicy.class), portfolioItemRepository, new PortfolioItemMapper(),
                 userRepository, categoryRepository, bookingRepository, com.velora.backend.service.media.MediaTestSupport.resolver(), org.mockito.Mockito.mock(com.velora.backend.service.media.CloudinaryCleanupService.class));
     }
 
