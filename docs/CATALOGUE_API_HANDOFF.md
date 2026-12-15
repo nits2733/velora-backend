@@ -132,7 +132,7 @@ Admin list `GET /portfolio?category=&search=&style=&professionalId=&status=&page
 * Public ids are stored in `categories.image_public_id`, `portfolio_items.cover_image_public_id`, `portfolio_item_images.image_public_id`.
 * **Managed namespaces** (the only ones whose assets are ever derived from a URL or destroyed): `velora/portfolio/`,
   `velora/categories/`, `velora/category/`, `velora/portfolio-covers/`, `velora/portfolio-gallery/`, `velora/pro-portfolio/`.
-  Avatars, booking inspiration, vision images and everything else are never touched, even if their URL is pasted into a record.
+  Avatars, booking inspiration and everything else are never touched, even if their URL is pasted into a record.
 * When an update replaces/removes an image, or a category/portfolio item is deleted, the freed public ids are written to the
   `cloudinary_cleanup_tasks` table **in the same DB transaction** (so a rollback queues nothing). A scheduler (every minute) then
   destroys them on Cloudinary after commit: it re-checks that no category/cover/gallery row still references the id (shared
@@ -144,7 +144,7 @@ Admin list `GET /portfolio?category=&search=&style=&professionalId=&status=&page
   `cloudinary_uploads`. Saving the asset on a category, cover or gallery removes the record. A record still present after
   `app.media-cleanup.unattached-ttl` (default 24 h) is checked once more for references; if unreferenced it is queued in the
   same cleanup queue (retries/backoff above), otherwise just forgotten. Professional (`pro-portfolio`), avatar, inspiration and
-  vision uploads are **not** tracked and never expire automatically.
+  other uploads are **not** tracked and never expire automatically.
 * `GET /api/media/cleanup/status` (ADMIN) → `{"unattachedUploads": n, "pendingCleanupTasks": n, "failedCleanupTasks": n}`.
   `failedCleanupTasks` > 0 means Cloudinary kept refusing; inspect `cloudinary_cleanup_tasks.last_error`.
 
