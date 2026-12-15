@@ -1,5 +1,6 @@
 package com.velora.backend.repository.portfolio;
 
+import com.velora.backend.util.LikeEscape;
 import com.velora.backend.entity.portfolio.PortfolioItem;
 import com.velora.backend.entity.portfolio.PortfolioItemStyleTag;
 import com.velora.backend.entity.portfolio.PortfolioStatus;
@@ -81,11 +82,11 @@ public final class PortfolioItemSpecifications {
             if (search == null || search.isBlank()) {
                 return null;
             }
-            String pattern = "%" + search.trim().toLowerCase(Locale.ROOT) + "%";
+            String pattern = LikeEscape.contains(search.trim().toLowerCase(Locale.ROOT));
             return cb.or(
-                    cb.like(cb.lower(root.get("title")), pattern),
-                    cb.like(cb.lower(root.get("description")), pattern),
-                    cb.exists(styleSubquery(root, query, cb, tag -> cb.like(cb.lower(tag.get("tag")), pattern))));
+                    cb.like(cb.lower(root.get("title")), pattern, LikeEscape.ESCAPE),
+                    cb.like(cb.lower(root.get("description")), pattern, LikeEscape.ESCAPE),
+                    cb.exists(styleSubquery(root, query, cb, tag -> cb.like(cb.lower(tag.get("tag")), pattern, LikeEscape.ESCAPE))));
         };
     }
 
@@ -96,11 +97,11 @@ public final class PortfolioItemSpecifications {
                 return null;
             }
             String text = search.trim().toLowerCase(Locale.ROOT);
-            String pattern = "%" + text + "%";
+            String pattern = LikeEscape.contains(text);
             Predicate byText = cb.or(
-                    cb.like(cb.lower(root.get("title")), pattern),
-                    cb.like(cb.lower(root.get("description")), pattern),
-                    cb.exists(styleSubquery(root, query, cb, tag -> cb.like(cb.lower(tag.get("tag")), pattern))));
+                    cb.like(cb.lower(root.get("title")), pattern, LikeEscape.ESCAPE),
+                    cb.like(cb.lower(root.get("description")), pattern, LikeEscape.ESCAPE),
+                    cb.exists(styleSubquery(root, query, cb, tag -> cb.like(cb.lower(tag.get("tag")), pattern, LikeEscape.ESCAPE))));
 
             Matcher reference = REFERENCE.matcher(text);
             String digits = reference.matches() ? reference.group(1)

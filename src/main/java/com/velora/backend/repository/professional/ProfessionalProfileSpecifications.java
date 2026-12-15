@@ -1,5 +1,6 @@
 package com.velora.backend.repository.professional;
 
+import com.velora.backend.util.LikeEscape;
 import com.velora.backend.entity.professional.AvailabilityStatus;
 import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
 import com.velora.backend.entity.professional.ProfessionalProfile;
@@ -44,7 +45,7 @@ public final class ProfessionalProfileSpecifications {
         return (root, query, cb) -> (specialization == null || specialization.isBlank())
                 ? null
                 : cb.like(cb.lower(root.get("specialization")),
-                        "%" + specialization.trim().toLowerCase() + "%");
+                        LikeEscape.contains(specialization.trim().toLowerCase()), LikeEscape.ESCAPE);
     }
 
     public static Specification<ProfessionalProfile> hasMinimumExperience(Integer years) {
@@ -74,11 +75,11 @@ public final class ProfessionalProfileSpecifications {
                 return null;
             }
             Join<Object, Object> user = root.join("user");
-            String pattern = "%" + search.trim().toLowerCase() + "%";
+            String pattern = LikeEscape.contains(search.trim().toLowerCase());
             return cb.or(
-                    cb.like(cb.lower(user.get("fullName")), pattern),
-                    cb.like(cb.lower(root.get("specialization")), pattern),
-                    cb.like(cb.lower(root.get("bio")), pattern)
+                    cb.like(cb.lower(user.get("fullName")), pattern, LikeEscape.ESCAPE),
+                    cb.like(cb.lower(root.get("specialization")), pattern, LikeEscape.ESCAPE),
+                    cb.like(cb.lower(root.get("bio")), pattern, LikeEscape.ESCAPE)
             );
         };
     }

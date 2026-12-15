@@ -52,6 +52,15 @@ public class JwtService {
         }
     }
 
+    /** True when the token was issued before the password last changed (compared at JWT second precision). */
+    public boolean isIssuedBefore(String token, Instant passwordChangedAt) {
+        if (passwordChangedAt == null) {
+            return false;
+        }
+        Date issuedAt = parseClaims(token).getIssuedAt();
+        return issuedAt == null || issuedAt.toInstant().isBefore(passwordChangedAt.truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+    }
+
     public Claims parseClaims(String token) throws JwtException {
         try {
             return Jwts.parser()
