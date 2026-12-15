@@ -1,5 +1,9 @@
 package com.velora.backend.controller.auth;
 
+import com.velora.backend.exception.ResendCooldownException;
+import com.velora.backend.security.ClientIpResolver;
+
+import org.springframework.security.authentication.BadCredentialsException;
 import com.velora.backend.dto.auth.AuthResponse;
 import com.velora.backend.dto.auth.ChangePasswordRequest;
 import com.velora.backend.dto.auth.ForgotPasswordRequest;
@@ -45,10 +49,13 @@ public class AuthController {
     private final PasswordService passwordService;
     private final UserRepository userRepository;
     private final RateLimiterService rateLimiterService;
+    private final ClientIpResolver clientIpResolver;
 
     @PostMapping("/register")
     @Operation(summary = "Register a new customer or professional account and dispatch an email verification OTP")
-    public ResponseEntity<OtpResponse> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<OtpResponse> register(@Valid @RequestBody RegisterRequest request,
+                                                HttpServletRequest httpRequest) {
+        rateLimiterService.checkRegister(clientIpResolver.resolve(httpRequest), request.email());
         OtpResponse response = authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -57,7 +64,7 @@ public class AuthController {
     @Operation(summary = "Verify the registration OTP and receive JWT access token + refresh token")
     public ResponseEntity<AuthResponse> verifyEmail(@Valid @RequestBody VerifyOtpRequest request,
                                                      HttpServletRequest httpRequest) {
-        rateLimiterService.checkOtpVerifyRateLimit(extractClientIp(httpRequest));
+        rateLimiterService.checkOtpVerify(clientIpResolver.resolve(httpRequest), request.email());
         return ResponseEntity.ok(authService.verifyEmail(request));
     }
 
@@ -65,35 +72,43 @@ public class AuthController {
     @Operation(summary = "Resend the email verification OTP (always returns success to prevent enumeration)")
     public ResponseEntity<MessageResponse> resendVerificationOtp(@Valid @RequestBody ForgotPasswordRequest request,
                                                                   HttpServletRequest httpRequest) {
-        rateLimiterService.checkForgotPasswordRateLimit(extractClientIp(httpRequest));
+        rateLimiterService.checkResendVerification(clientIpResolver.resolve(httpRequest), request.email());
         authService.resendVerificationOtp(request.email());
         return ResponseEntity.ok(new MessageResponse("If this email is registered and unverified, an OTP has been sent"));
     }
 
     @PostMapping("/login")
     @Operation(summary = "Authenticate credentials and dispatch 2FA login OTP")
-    public ResponseEntity<OtpResponse> login(@Valid @RequestBody LoginRequest request) {
-        return ResponseEntity.ok(authService.login(request));
+    public ResponseEntity<OtpResponse> login(@Valid @RequestBody LoginRequest request,
+                                             HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(guardedLogin(request, httpRequest, authService::login));
     }
 
     @PostMapping("/admin/login")
     @Operation(summary = "Admin dashboard login step 1: like /login, but refuses non-admin accounts before any "
             + "OTP is sent. Step 2 is the shared /verify-login-otp")
-    public ResponseEntity<OtpResponse> adminLogin(@Valid @RequestBody LoginRequest request) {
-        return ResponseEntity.ok(authService.adminLogin(request));
+    public ResponseEntity<OtpResponse> adminLogin(@Valid @RequestBody LoginRequest request,
+                                                  HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(guardedLogin(request, httpRequest, authService::adminLogin));
     }
 
     @PostMapping("/verify-login-otp")
     @Operation(summary = "Verify login OTP and receive JWT access token + refresh token")
     public ResponseEntity<AuthResponse> verifyLoginOtp(@Valid @RequestBody VerifyOtpRequest request,
                                                        HttpServletRequest httpRequest) {
-        rateLimiterService.checkOtpVerifyRateLimit(extractClientIp(httpRequest));
-        return ResponseEntity.ok(authService.verifyLoginOtp(request));
+        String clientIp = clientIpResolver.resolve(httpRequest);
+        rateLimiterService.checkOtpVerify(clientIp, request.email());
+        AuthResponse response = authService.verifyLoginOtp(request);
+        rateLimiterService.markKnownClient(clientIp, request.email());
+        return ResponseEntity.ok(response);
+
     }
 
     @PostMapping("/google")
     @Operation(summary = "Sign in or register with a Google ID token (customer accounts only)")
-    public ResponseEntity<AuthResponse> google(@Valid @RequestBody GoogleLoginRequest request) {
+    public ResponseEntity<AuthResponse> google(@Valid @RequestBody GoogleLoginRequest request,
+                                               HttpServletRequest httpRequest) {
+        rateLimiterService.checkGoogleLogin(clientIpResolver.resolve(httpRequest));
         return ResponseEntity.ok(authService.googleLogin(request));
     }
 
@@ -101,12 +116,17 @@ public class AuthController {
     @Operation(summary = "Request password reset OTP (always returns success to prevent enumeration)")
     public ResponseEntity<ForgotPasswordResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
                                                                   HttpServletRequest httpRequest) {
-        String clientIp = extractClientIp(httpRequest);
-        rateLimiterService.checkForgotPasswordRateLimit(clientIp);
+        // Limited before the existence check and on the address alone, so a refusal says nothing about the account.
+        rateLimiterService.checkForgotPassword(clientIpResolver.resolve(httpRequest), request.email());
 
         String normalizedEmail = request.email().trim().toLowerCase();
         if (userRepository.existsByEmail(normalizedEmail)) {
-            otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.PASSWORD_RESET);
+            try {
+                otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.PASSWORD_RESET);
+            } catch (ResendCooldownException stillCoolingDown) {
+                // A code was sent moments ago. Answer exactly as for an unknown address: a 429 here would
+                // tell the caller this email is registered.
+            }
         }
 
         return ResponseEntity.ok(new ForgotPasswordResponse("If this email is registered, an OTP has been sent"));
@@ -116,7 +136,7 @@ public class AuthController {
     @Operation(summary = "Verify password reset OTP and obtain a single-use reset token")
     public ResponseEntity<ResetTokenResponse> verifyResetOtp(@Valid @RequestBody VerifyResetOtpRequest request,
                                                              HttpServletRequest httpRequest) {
-        rateLimiterService.checkOtpVerifyRateLimit(extractClientIp(httpRequest));
+        rateLimiterService.checkOtpVerify(clientIpResolver.resolve(httpRequest), request.email());
         String normalizedEmail = request.email().trim().toLowerCase();
 
         otpService.verifyOtp(normalizedEmail, request.otp(), OtpPurpose.PASSWORD_RESET);
@@ -160,11 +180,24 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
-    private String extractClientIp(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            return xForwardedFor.split(",")[0].trim();
+    /**
+     * Runs a password-login step under the login limits. A slot is taken before the password is checked and
+     * handed back unless the password was wrong, so only failed guesses count against the caller.
+     */
+    private OtpResponse guardedLogin(LoginRequest request, HttpServletRequest httpRequest,
+                                     java.util.function.Function<LoginRequest, OtpResponse> step) {
+        RateLimiterService.Permit permit =
+                rateLimiterService.acquireLogin(clientIpResolver.resolve(httpRequest), request.email());
+        try {
+            OtpResponse response = step.apply(request);
+            permit.release();
+            return response;
+        } catch (BadCredentialsException wrongPassword) {
+            throw wrongPassword; // a failed guess stays counted
+        } catch (RuntimeException other) {
+            permit.release(); // password was right (unverified, suspended, OTP cooldown, ...) - not a guess
+            throw other;
         }
-        return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
     }
+
 }

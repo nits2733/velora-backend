@@ -58,6 +58,18 @@ class AuthControllerWebTest {
     @MockBean
     private RateLimiterService rateLimiterService;
 
+    @MockBean
+    private com.velora.backend.security.ClientIpResolver clientIpResolver;
+
+    private RateLimiterService.Permit permit;
+
+    @org.junit.jupiter.api.BeforeEach
+    void stubLimiter() {
+        permit = org.mockito.Mockito.mock(RateLimiterService.Permit.class);
+        when(clientIpResolver.resolve(any())).thenReturn("203.0.113.7");
+        when(rateLimiterService.acquireLogin(any(), any())).thenReturn(permit);
+    }
+
     @Test
     void registrationIsReachableWithoutATokenAndWithholdsTokensUntilVerified() throws Exception {
         when(authService.register(any(RegisterRequest.class)))
@@ -344,4 +356,105 @@ class AuthControllerWebTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.message").exists());
     }
+
+    // ---- abuse protection -------------------------------------------------------------------------------
+
+    private static final String LOGIN_BODY = "{\"email\":\"User@Velora.test\",\"password\":\"Password@123\"}";
+
+    @Test
+    void loginIsRefusedWith429AndRetryAfterWhenTheLimitIsHit() throws Exception {
+        when(rateLimiterService.acquireLogin(any(), any()))
+                .thenThrow(new com.velora.backend.exception.RateLimitExceededException("Too many sign-in attempts", 120));
+
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Retry-After", "120"));
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void aRefusedLoginAndAnUnknownAccountAnswerIdentically() throws Exception {
+        when(rateLimiterService.acquireLogin(any(), any()))
+                .thenThrow(new com.velora.backend.exception.RateLimitExceededException("Too many sign-in attempts", 60));
+
+        for (String email : new String[]{"real@velora.test", "nobody@velora.test"}) {
+            mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + email + "\",\"password\":\"Password@123\"}"))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.message").value("Too many sign-in attempts"));
+        }
+    }
+
+    @Test
+    void aWrongPasswordKeepsItsSlotCountedButACorrectOneHandsItBack() throws Exception {
+        when(authService.login(any(LoginRequest.class))).thenThrow(new BadCredentialsException("Bad credentials"));
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isUnauthorized());
+        org.mockito.Mockito.verify(permit, org.mockito.Mockito.never()).release();
+
+        when(authService.login(any(LoginRequest.class))).thenReturn(new OtpResponse("OTP sent to your email", true));
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(permit).release();
+    }
+
+    @Test
+    void aCorrectPasswordThatFailsLaterIsNotCountedAsAGuess() throws Exception {
+        when(authService.login(any(LoginRequest.class)))
+                .thenThrow(new com.velora.backend.exception.AuthenticationFailedException("Email not verified"));
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isUnauthorized());
+        verify(permit).release();
+    }
+
+    @Test
+    void adminLoginIsGuardedByTheSameLimits() throws Exception {
+        when(authService.adminLogin(any(LoginRequest.class))).thenThrow(new BadCredentialsException("Bad credentials"));
+        mockMvc.perform(post("/api/auth/admin/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN_BODY))
+                .andExpect(status().isUnauthorized());
+        verify(rateLimiterService).acquireLogin("203.0.113.7", "User@Velora.test");
+        org.mockito.Mockito.verify(permit, org.mockito.Mockito.never()).release();
+    }
+
+    @Test
+    void everyAbuseProneEndpointChecksItsLimitWithTheResolvedIpAndTheAccount() throws Exception {
+        when(authService.register(any(RegisterRequest.class))).thenReturn(new OtpResponse("sent", true));
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\":\"new@velora.test\",\"password\":\"secret123\",\"fullName\":\"N\",\"role\":\"CUSTOMER\"}"));
+        verify(rateLimiterService).checkRegister("203.0.113.7", "new@velora.test");
+
+        mockMvc.perform(post("/api/auth/resend-verification-otp").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"new@velora.test\"}"));
+        verify(rateLimiterService).checkResendVerification("203.0.113.7", "new@velora.test");
+
+        mockMvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"new@velora.test\"}"));
+        verify(rateLimiterService).checkForgotPassword("203.0.113.7", "new@velora.test");
+
+        mockMvc.perform(post("/api/auth/verify-login-otp").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"new@velora.test\",\"otp\":\"123456\"}"));
+        mockMvc.perform(post("/api/auth/verify-email").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"new@velora.test\",\"otp\":\"123456\"}"));
+        mockMvc.perform(post("/api/auth/verify-reset-otp").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"new@velora.test\",\"otp\":\"123456\"}"));
+        org.mockito.Mockito.verify(rateLimiterService, org.mockito.Mockito.times(3))
+                .checkOtpVerify("203.0.113.7", "new@velora.test");
+
+        mockMvc.perform(post("/api/auth/google").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idToken\":\"abc\"}"));
+        verify(rateLimiterService).checkGoogleLogin("203.0.113.7");
+    }
+
+    @Test
+    void aRefusedForgotPasswordNeverReachesTheAccountLookup() throws Exception {
+        org.mockito.Mockito.doThrow(new com.velora.backend.exception.RateLimitExceededException("Too many", 30))
+                .when(rateLimiterService).checkForgotPassword(any(), any());
+
+        mockMvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"real@velora.test\"}"))
+                .andExpect(status().isTooManyRequests());
+        verifyNoInteractions(userRepository);
+        verifyNoInteractions(otpService);
+    }
 }
+

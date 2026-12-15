@@ -52,6 +52,7 @@ class SuspendedAccountTest {
     @Mock private OtpService otpService;
     @Mock private GoogleTokenVerifier googleTokenVerifier;
     @Mock private NotificationService notificationService;
+    @Mock private com.velora.backend.service.common.RateLimiterService rateLimiterService;
 
     private JwtService jwtService;
     private AuthService authService;
@@ -68,7 +69,7 @@ class SuspendedAccountTest {
         jwtService = new JwtService(properties);
         authService = new AuthService(userRepository, professionalProfileRepository, new BCryptPasswordEncoder(),
                 jwtService, authenticationManager, refreshTokenService, otpService, googleTokenVerifier,
-                notificationService);
+                notificationService, rateLimiterService);
     }
 
     @AfterEach
