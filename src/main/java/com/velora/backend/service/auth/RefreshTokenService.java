@@ -47,7 +47,7 @@ public class RefreshTokenService {
      */
     @Transactional
     public User consumeAndRotate(String rawToken) {
-        RefreshToken token = refreshTokenRepository.findByTokenHash(tokenGenerator.hash(rawToken))
+        RefreshToken token = refreshTokenRepository.findWithLockByTokenHash(tokenGenerator.hash(rawToken))
                 .filter(candidate -> candidate.isUsable(Instant.now()))
                 .orElseThrow(() -> new AuthenticationFailedException("Invalid or expired refresh token"));
 

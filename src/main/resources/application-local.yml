@@ -12,3 +12,9 @@ logging:
   level:
     com.velora.backend: DEBUG
     org.hibernate.SQL: DEBUG
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+

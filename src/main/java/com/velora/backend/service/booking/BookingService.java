@@ -61,6 +61,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class BookingService {
 
+    private final com.velora.backend.service.media.ImageUrlPolicy imageUrlPolicy;
+
     private static final Set<BookingStatus> CANCELLABLE_STATUSES =
             Set.of(BookingStatus.PENDING_ASSIGNMENT, BookingStatus.PENDING, BookingStatus.CONFIRMED);
 
@@ -144,6 +146,7 @@ public class BookingService {
 
         if (request.inspirationImageUrls() != null && !request.inspirationImageUrls().isEmpty()) {
             List<BookingInspirationImage> images = request.inspirationImageUrls().stream()
+                    .peek(imageUrl -> imageUrlPolicy.requireOwnImage(imageUrl, "inspirationImageUrls"))
                     .map(imageUrl -> inspirationImageRepository.save(BookingInspirationImage.builder()
                             .booking(savedBooking)
                             .imageUrl(imageUrl)
@@ -169,6 +172,7 @@ public class BookingService {
                     "Cannot add inspiration images to a booking with status " + booking.getStatus());
         }
 
+        imageUrlPolicy.requireOwnImage(imageUrl, "imageUrl");
         inspirationImageRepository.save(BookingInspirationImage.builder()
                 .booking(booking)
                 .imageUrl(imageUrl)
@@ -419,6 +423,7 @@ public class BookingService {
 
     @Transactional
     public BookingResponse cancel(Long customerId, Long bookingId, String reason, CancellationReasonCode code) {
+        bookingRepository.findWithLockById(bookingId);
         Booking booking = findBooking(bookingId);
 
         if (!booking.getCustomer().getId().equals(customerId)) {
@@ -438,6 +443,7 @@ public class BookingService {
     @Transactional
     @Audited(action = AuditAction.BOOKING_CANCELLED, targetType = "BOOKING", targetIdArg = 0, summary = "Cancelled booking GRV-{0}")
     public BookingResponse cancelAsAdmin(Long bookingId, String reason, CancellationReasonCode code) {
+        bookingRepository.findWithLockById(bookingId);
         Booking booking = cancelBooking(findBooking(bookingId), reason, code, true);
         return toResponse(booking, null);
     }
@@ -467,6 +473,7 @@ public class BookingService {
 
     @Transactional
     public BookingResponse updateStatus(Long professionalId, Long bookingId, BookingStatus newStatus) {
+        bookingRepository.findWithLockById(bookingId);
         Booking booking = findBooking(bookingId);
 
         if (booking.getProfessional() == null || !booking.getProfessional().getId().equals(professionalId)) {

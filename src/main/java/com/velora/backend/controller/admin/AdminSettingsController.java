@@ -1,6 +1,10 @@
 package com.velora.backend.controller.admin;
 
 import com.velora.backend.dto.settings.AuditLogResponse;
+import com.velora.backend.dto.settings.ClientIpDiagnosticResponse;
+import com.velora.backend.security.ClientIpResolver;
+import jakarta.servlet.http.HttpServletRequest;
+
 import com.velora.backend.dto.settings.NotificationPreferencesResponse;
 import com.velora.backend.dto.settings.SystemStatusResponse;
 import com.velora.backend.dto.settings.UpdateNotificationPreferencesRequest;
@@ -42,6 +46,14 @@ public class AdminSettingsController {
     private final AdminSettingsService adminSettingsService;
     private final SystemStatusService systemStatusService;
     private final AuditLogService auditLogService;
+    private final ClientIpResolver clientIpResolver;
+
+    @GetMapping("/system/client-ip")
+    @Operation(summary = "Deployment check: what this request looked like to the backend and which client IP the rate "
+            + "limiter would key it on (peer address, forwarded headers, configured trust)")
+    public ResponseEntity<ClientIpDiagnosticResponse> clientIp(HttpServletRequest request) {
+        return ResponseEntity.ok(clientIpResolver.describe(request));
+    }
 
     @GetMapping("/settings/preferences")
     @Operation(summary = "The signed-in admin's alert toggles (both default to on)")

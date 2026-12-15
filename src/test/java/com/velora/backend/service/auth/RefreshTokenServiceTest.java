@@ -71,7 +71,7 @@ class RefreshTokenServiceTest {
     void usingATokenRevokesItSoItCannotBeReplayed() {
         String rawToken = "the-token";
         RefreshToken stored = usableToken(rawToken);
-        when(refreshTokenRepository.findByTokenHash(tokenGenerator.hash(rawToken)))
+        when(refreshTokenRepository.findWithLockByTokenHash(tokenGenerator.hash(rawToken)))
                 .thenReturn(Optional.of(stored));
 
         User returned = refreshTokenService.consumeAndRotate(rawToken);
@@ -86,7 +86,7 @@ class RefreshTokenServiceTest {
         String rawToken = "revoked-token";
         RefreshToken stored = usableToken(rawToken);
         stored.setRevokedAt(Instant.now().minus(1, ChronoUnit.MINUTES));
-        when(refreshTokenRepository.findByTokenHash(tokenGenerator.hash(rawToken)))
+        when(refreshTokenRepository.findWithLockByTokenHash(tokenGenerator.hash(rawToken)))
                 .thenReturn(Optional.of(stored));
 
         assertThatThrownBy(() -> refreshTokenService.consumeAndRotate(rawToken))
@@ -98,7 +98,7 @@ class RefreshTokenServiceTest {
         String rawToken = "expired-token";
         RefreshToken stored = usableToken(rawToken);
         stored.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
-        when(refreshTokenRepository.findByTokenHash(tokenGenerator.hash(rawToken)))
+        when(refreshTokenRepository.findWithLockByTokenHash(tokenGenerator.hash(rawToken)))
                 .thenReturn(Optional.of(stored));
 
         assertThatThrownBy(() -> refreshTokenService.consumeAndRotate(rawToken))
@@ -107,7 +107,7 @@ class RefreshTokenServiceTest {
 
     @Test
     void anUnknownTokenIsRejectedTheSameWayAsAnExpiredOne() {
-        when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.empty());
+        when(refreshTokenRepository.findWithLockByTokenHash(any())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> refreshTokenService.consumeAndRotate("never-issued"))
                 .isInstanceOf(AuthenticationFailedException.class)

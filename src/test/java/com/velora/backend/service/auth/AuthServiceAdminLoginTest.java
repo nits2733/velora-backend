@@ -39,6 +39,7 @@ class AuthServiceAdminLoginTest {
     @Mock private OtpService otpService;
     @Mock private GoogleTokenVerifier googleTokenVerifier;
     @Mock private NotificationService notificationService;
+    @Mock private com.velora.backend.service.common.RateLimiterService rateLimiterService;
     @InjectMocks private AuthService authService;
 
     private User user(Role role) {

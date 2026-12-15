@@ -342,4 +342,67 @@ class QuotationServiceTest {
         verify(quotationRepository).findByBooking_ProfessionalId(2L, pageable);
         verify(quotationRepository, never()).findByBooking_CustomerIdAndStatusNot(any(), any(), any());
     }
+
+    // --- numerical integrity and concurrency ---------------------------------------------------
+
+    @Test
+    void aLineWhoseAmountIsNotQuantityTimesUnitPriceIsRejected() {
+        when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
+        when(quotationRepository.findByBookingId(10L)).thenReturn(Optional.empty());
+
+        SaveQuotationRequest request = new SaveQuotationRequest(null, List.of(
+                new QuotationLineItemRequest("Tiles", new BigDecimal("100"), "sqft", new BigDecimal("500.00"), new BigDecimal("1.00"))), null);
+
+        assertThatThrownBy(() -> quotationService.saveDraft(2L, 10L, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Line 1")
+                .hasMessageContaining("50000.00");
+        verify(quotationRepository, never()).save(any());
+    }
+
+    @Test
+    void aLumpSumLineAndAnExactProductAreAccepted() {
+        when(bookingRepository.findById(10L)).thenReturn(Optional.of(booking));
+        when(quotationRepository.findByBookingId(10L)).thenReturn(Optional.empty());
+        when(quotationRepository.save(any(Quotation.class))).thenAnswer(inv -> {
+            Quotation q = inv.getArgument(0);
+            q.setId(52L);
+            q.setCreatedAt(Instant.now());
+            q.setUpdatedAt(Instant.now());
+            return q;
+        });
+
+        QuotationResponse response = quotationService.saveDraft(2L, 10L, new SaveQuotationRequest(null, List.of(
+                new QuotationLineItemRequest("Lump sum", null, null, null, new BigDecimal("1234.56")),
+                new QuotationLineItemRequest("Paint", new BigDecimal("3"), "coat", new BigDecimal("33.33"), new BigDecimal("99.99"))), null));
+
+        assertThat(response.totalAmount()).isEqualByComparingTo("1334.55");
+    }
+
+    @Test
+    void everyStateChangeTakesTheBookingRowLockFirst() {
+        Quotation sent = Quotation.builder().id(53L).booking(booking).status(QuotationStatus.SENT)
+                .totalAmount(BigDecimal.ONE).build();
+        when(quotationRepository.findByBookingId(10L)).thenReturn(Optional.of(sent));
+        when(quotationRepository.save(any(Quotation.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        quotationService.accept(1L, 10L);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(bookingRepository, quotationRepository);
+        order.verify(bookingRepository).findWithLockById(10L);
+        order.verify(quotationRepository).findByBookingId(10L);
+    }
+
+    @Test
+    void aQuotationOnACancelledRequestCanNoLongerBeAnswered() {
+        booking.setStatus(BookingStatus.CANCELLED);
+        Quotation sent = Quotation.builder().id(54L).booking(booking).status(QuotationStatus.SENT)
+                .totalAmount(BigDecimal.ONE).build();
+        when(quotationRepository.findByBookingId(10L)).thenReturn(Optional.of(sent));
+
+        assertThatThrownBy(() -> quotationService.accept(1L, 10L))
+                .isInstanceOf(com.velora.backend.exception.InvalidStateTransitionException.class)
+                .hasMessageContaining("cancelled");
+        verify(quotationRepository, never()).save(any());
+    }
 }

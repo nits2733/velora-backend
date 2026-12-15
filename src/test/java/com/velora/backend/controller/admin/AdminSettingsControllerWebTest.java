@@ -43,6 +43,8 @@ class AdminSettingsControllerWebTest {
     @MockBean private AdminSettingsService adminSettingsService;
     @MockBean private SystemStatusService systemStatusService;
     @MockBean private AuditLogService auditLogService;
+    @MockBean private com.velora.backend.security.ClientIpResolver clientIpResolver;
+
 
     @Test
     void everyEndpointIsAdminOnly() throws Exception {

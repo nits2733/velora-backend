@@ -12,6 +12,7 @@ public class PushApiConfig {
     @Bean
     public RestClient expoPushRestClient(@Value("${app.push.expo-access-token:}") String accessToken) {
         RestClient.Builder builder = RestClient.builder()
+                .requestFactory(HttpTimeouts.factory())
                 .baseUrl("https://exp.host/--/api/v2")
                 .defaultHeader("Content-Type", "application/json")
                 .defaultHeader("Accept", "application/json");

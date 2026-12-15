@@ -1,5 +1,6 @@
 package com.velora.backend.repository.booking;
 
+import com.velora.backend.util.LikeEscape;
 import com.velora.backend.entity.booking.Booking;
 import com.velora.backend.entity.booking.BookingStatus;
 import com.velora.backend.entity.booking.RequestType;
@@ -46,7 +47,7 @@ public final class BookingSpecifications {
             }
             String needle = city.trim().toLowerCase();
             return cb.or(cb.equal(cb.lower(root.<String>get("city")), needle),
-                    cb.like(cb.lower(root.get("location")), "%" + needle + "%"));
+                    cb.like(cb.lower(root.get("location")), LikeEscape.contains(needle), LikeEscape.ESCAPE));
         };
 
     }
@@ -100,14 +101,14 @@ public final class BookingSpecifications {
                 return null;
             }
             String text = search.trim();
-            String pattern = "%" + text.toLowerCase() + "%";
+            String pattern = LikeEscape.contains(text.toLowerCase());
             var customer = root.join("customer", JoinType.LEFT);
             var professional = root.join("professional", JoinType.LEFT);
             Predicate byText = cb.or(
-                    cb.like(cb.lower(customer.get("fullName")), pattern),
-                    cb.like(cb.lower(customer.get("email")), pattern),
-                    cb.like(cb.lower(professional.get("fullName")), pattern),
-                    cb.like(cb.lower(root.get("location")), pattern));
+                    cb.like(cb.lower(customer.get("fullName")), pattern, LikeEscape.ESCAPE),
+                    cb.like(cb.lower(customer.get("email")), pattern, LikeEscape.ESCAPE),
+                    cb.like(cb.lower(professional.get("fullName")), pattern, LikeEscape.ESCAPE),
+                    cb.like(cb.lower(root.get("location")), pattern, LikeEscape.ESCAPE));
             if (text.chars().allMatch(Character::isDigit) && text.length() <= 18) {
                 return cb.or(byText, cb.equal(root.get("id"), Long.parseLong(text)));
             }

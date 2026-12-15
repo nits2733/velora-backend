@@ -86,7 +86,7 @@ class BookingServiceTest {
 
     @BeforeEach
     void setUp() {
-        bookingService = new BookingService(bookingRepository, userRepository,
+        bookingService = new BookingService(org.mockito.Mockito.mock(com.velora.backend.service.media.ImageUrlPolicy.class), bookingRepository, userRepository,
                 categoryRepository, inspirationImageRepository, timelineEventRepository, assignmentDeclineRepository, bookingMapper, eventRecorder,
                 quotationRepository, reviewRepository, portfolioItemRepository);
 

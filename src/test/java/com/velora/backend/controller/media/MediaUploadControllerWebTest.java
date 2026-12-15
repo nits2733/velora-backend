@@ -41,6 +41,10 @@ class MediaUploadControllerWebTest {
     private RateLimiterService rateLimiterService;
 
     @MockBean
+    private com.velora.backend.security.ClientIpResolver clientIpResolver;
+
+
+    @MockBean
     private com.velora.backend.service.media.CloudinaryCleanupService cleanupService;
 
     @Test
