@@ -96,6 +96,7 @@ At minimum set:
 | `DB_URL` | e.g. `jdbc:postgresql://<your-neon-host>/<dbname>?sslmode=require` |
 | `DB_USERNAME` / `DB_PASSWORD` | From your Postgres provider |
 | `JWT_SECRET` | 32+ bytes; generate with `openssl rand -base64 48` |
+| `SWAGGER_ENABLED` | `true` to serve Swagger UI / OpenAPI JSON (default off; the `local` profile turns it on) |
 | `BREVO_EMAIL` | Your Brevo (Sendinblue) account email |
 | `BREVO_SMTP_KEY` | SMTP key generated from Brevo Dashboard (Settings → SMTP & API) |
 | `CLOUDINARY_URL` | Cloudinary asset management connection string |
@@ -209,7 +210,7 @@ queries and migrations are unexercised, so verify against your Neon instance wit
 | 🔐 Auth | Register (customer/professional only), login, JWT issuance, password hashing (BCrypt) |
 | 👤 User | Get/update own profile — customer, or professional (bio/specialization/city/availability/rating) |
 | 🧑‍🔧 Professional (admin only) | Directory search, single-profile lookup by id, reviews — used by admin for assignment, never customer-facing |
-| 🖼️ Portfolio | Categories (public); work-sample catalog search/detail (admin only, for assignment context); upload/edit/delete (professional, own items only) |
+| 🖼️ Portfolio | Categories (public); work-sample catalog search/detail (admin only, for assignment context); upload/edit/delete (professional, own items only, approved professionals only; always saved as DRAFT - only an admin publishes, sets badge or display order) |
 | 📅 Booking | Book a Full Home Services project or an Individual Service request — always starts awaiting Velora assignment, the customer never names a professional |
 | 🎯 Professional Matching | Admin-only: rank candidate professionals for an assignment-requested booking |
 | 💰 Quotation | Post-consultation itemized estimate: draft → send → customer accepts/rejects |
@@ -223,7 +224,7 @@ Project execution/scheduling, milestones, payments (Razorpay), Cloudinary image 
 a file), Google Maps, refresh tokens, OTP, password reset, and a real
 professional-availability calendar (today it's a simple self-toggled flag). Customer
 browsing/searching/selecting a professional is intentionally **not** a feature — see
-[Design Notes](#-design-notes--extensibility). Vision Studio has no payments or credits.
+[Design Notes](#-design-notes--extensibility).
 </details>
 
 ## 🏗️ Architecture
@@ -315,6 +316,7 @@ only if that fails too.
 | GET | `/admin/reviews/summary?from=&to=&zone=` | ADMIN | `{total, average?, distribution[5→1], lowRatingCount, positive{days:30,…,percent?}, monthOverMonth{this/previous average+count, change?}}` — see `docs/ADMIN_REVIEWS_API.md` |
 | GET | `/admin/settings/preferences` | ADMIN | `{criticalSlaAlerts, newProfessionalOnboarding}` — the signed-in admin's two alert toggles (both default on). Details in `docs/ADMIN_SETTINGS_API.md` |
 | PUT | `/admin/settings/preferences` | ADMIN | Same body, any field optional. `criticalSlaAlerts=false` silences the "urgent request overdue" alert; `newProfessionalOnboarding=false` silences the professional sign-up alert (this admin only) |
+| GET | `/admin/system/client-ip` | ADMIN | Diagnostic: client IP the rate limiter resolves for this request, peer address, configured `CLIENT_IP_*`, and raw forwarding headers. Used to verify proxy settings on Render. See `docs/AUTH_ABUSE_PROTECTION.md` |
 | GET | `/admin/system/status` | ADMIN | Live `{checkedAt, overall, components[api, database, storage, notifications]}`, each `{status UP/WARNING/DOWN/UNKNOWN, latencyMs?, detail, since?}`. No uptime percentage — nothing records history |
 | GET | `/admin/audit-log?action=&actorId=&from=&to=&zone=&page=&size=` | ADMIN | Paged admin actions, newest first: `{id, actorId?, actorName, action, actionLabel, summary, targetType?, targetId?, createdAt}`. History starts at deploy; only instrumented actions appear |
 | GET | `/admin/audit-log/actions` | ADMIN | `[{code, label}]` for the filter dropdown |
@@ -365,6 +367,7 @@ candidates while assigning a booking.
 | POST | `/categories/{id}/reassign` | ADMIN | `{targetCategoryId, deleteSource?}` → `{sourceCategoryId, targetCategoryId, movedPortfolioItems, sourceDeleted}`. Moves every portfolio item into the target in one transaction; with `deleteSource` the emptied category is deleted too. 400 same target / different service group, 404 unknown, 409 hidden target or deletion blocked by subcategories/bookings (nothing moves) |
 | GET | `/media/cleanup/status` | ADMIN | Cloudinary lifecycle counters `{unattachedUploads, pendingCleanupTasks, failedCleanupTasks}` |
 | — | `POST/PUT /portfolio` optional `hotspots[]` / `materialDetails[]` | ADMIN, PROFESSIONAL | Pins on the cover and the material inspector; omitted = kept, `[]` = cleared, a changed cover drops unsent pins. Returned by `GET /explore/designs/{id}`; see `docs/CATALOGUE_API_HANDOFF.md` |
+| — | Input rules (security hardening) | all | Money/quantity fields accept at most 10 integer + 2 fraction digits (quantity/area 8+2); a quotation line with both `quantity` and `unitPrice` must have `amount` = their product (2 dp); at most 50 quotation lines and 10 `inspirationImageUrls`. Customer/professional-supplied image URLs (avatar, inspiration, professional portfolio images) must be images uploaded through the app (Cloudinary cloud path or configured local base URL). `POST /uploads` now shares the 20/h limiter and validator of `POST /media/upload`; JPEG/PNG metadata (EXIF/GPS) is stripped on upload |
 | PATCH | `/portfolio/{id}/status` | ADMIN | `{status: ACTIVE\|DRAFT}` — publish / unpublish without resending the item |
 | POST | `/media/upload` | any signed-in (folders `portfolio`, `categories` ADMIN only) | multipart `file` (+ `folder`); JPEG/PNG/WebP ≤ 10 MB, content sniffed; returns `secureUrl`/`secure_url` and `publicId`/`public_id`. Preferred upload API; `POST /uploads` is deprecated (see `docs/CATALOGUE_API_HANDOFF.md`) |
 | GET | `/portfolio?category=&search=&style=&professionalId=&status=&page=&size=&sortBy=&direction=` | ADMIN | Paged card grid, one rich row per item: `id, title, categoryName, categoryId, coverImageUrl, priceEstimate?, styleTag?, status, styleTags[], images[], professionalId/Name, bookingRefCount, activeBookingRefCount, createdAt, updatedAt` (the first six fields are the old summary's, unchanged). `style` may be repeated and matches an item carrying ANY of the labels (ignoring case); `search` matches title, description, a style label, or a reference like `PRT-108` / a bare id; `status` is ACTIVE or DRAFT. `sortBy`: createdAt (default), updatedAt, title, priceEstimate, or `mostReferenced` (by booking-reference count, ties newest first) |
@@ -416,14 +419,6 @@ candidates while assigning a booking.
 | POST | `/bookings/{bookingId}/review` | CUSTOMER (owner) | Leave a 1–5 rating + comment (only once, only after COMPLETED) |
 </details>
 
-<details>
-<summary><b>🪄 Vision Studio (CUSTOMER)</b></summary>
-
-| Method | Path | Role | Description |
-|---|---|---|---|
-| POST | `/api/vision/transform` | CUSTOMER | Multipart `image` plus either structured preferences (`roomType`, `style`, `preservation` required; optional `colorPalette`, `customColorDescription`, `budgetTier`, repeatable `features`, `additionalInstructions`) or the legacy `stylePrompt` (max 300). Full contract: [docs/vision-api-contract.md](docs/vision-api-contract.md). Returns **202** `{id, status: PROCESSING}`; an identical request (legacy or structured) within 60s returns the existing PROCESSING/COMPLETED job (poll for the result; FAILED jobs never block); 400 on validation; 429 after the rolling-24h limit (FAILED jobs do not count) or with 2 jobs already in flight; 503 (`VisionUnavailableException`) if the worker queue (5) is full or too many images are being preprocessed at once (retry later). Vision accepts only real JPEG/PNG bytes (WebP is 400 "Only JPEG and PNG photos are supported.") even though the generic media validation message still lists WebP for other endpoints |
-| GET | `/api/vision/transform/{id}` | CUSTOMER (owner) | Poll the job: `PROCESSING`, `COMPLETED` (with `resultImageUrl`) or `FAILED` (with a generic `error`). 404 for unknown or foreign ids |
-</details>
 
 ## ⚙️ Environment Variables
 
@@ -432,21 +427,13 @@ See `.env.example` for the full list: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
 default 15m), `REFRESH_TOKEN_TTL` (default `30d`), `PASSWORD_RESET_TTL` (default `30m`),
 `CORS_ALLOWED_ORIGINS`, `PORT`.
 
-**Vision Studio:** `STABILITY_API_KEY` (blank = jobs fail safely, startup is unaffected),
-`VISION_API_URL`, `VISION_ENGINE`, `VISION_DAILY_LIMIT` (default 5), `VISION_IMAGE_STRENGTH`
-(0.35), `VISION_STALE_AFTER` (20m), `VISION_TIMEOUT` (60s), `VISION_STYLE_PREFIX`,
-`VISION_NEGATIVE_PROMPT_ENABLED` (true), `VISION_DUPLICATE_WINDOW` (60s), image preprocessing `VISION_MIN_SHORT_SIDE` (512), `VISION_TARGET_PIXELS` (1000000), `VISION_MAX_INPUT_PIXELS` (40000000), `VISION_JPEG_QUALITY` (0.92), `VISION_PREPROCESS_CONCURRENCY` (2), `VISION_PREPROCESS_WAIT` (5s), and the placeholder (uncalibrated)
-preservation strengths `VISION_STRENGTH_PRESERVE_ORIGINAL` (0.30), `VISION_STRENGTH_BALANCED` (0.50), `VISION_STRENGTH_CREATIVE` (0.70).
+**Client IP / rate limiting (set only behind a proxy you operate, after verifying the real path):** `CLIENT_IP_HEADER` (a header the edge
+proxy overwrites itself, e.g. `CF-Connecting-IP`) **or** `CLIENT_IP_TRUSTED_HOPS` (number of trusted proxies
+appending to `X-Forwarded-For`), optionally pinned with `CLIENT_IP_TRUSTED_PROXIES` (CIDRs of the proxy peers). All unset = the TCP peer address is used and forwarded headers are ignored; a private/loopback peer is never trusted by itself.
+Verify the value on your deployment before relying on it - see `docs/AUTH_ABUSE_PROTECTION.md`.
 
-> **Deployment note:** on the small (512 MB) instance a JVM setting such as `-XX:MaxRAMPercentage=70` is recommended (the Dockerfile and render.yaml are not changed).
->
-> **Quality status:** uploads (jpeg/png) are normalised to a ~1MP metadata-free JPEG (real JPEG/PNG bytes only, whatever the declared type; WebP is rejected with 400; min shorter side 512px; EXIF, GPS and ICC dropped; CMYK unsupported; applies to legacy requests too; 503 if too many images are being preprocessed), the provider seed is deterministic per request (an identical request after the 60s window returns the same image), and prompt wording and strengths are UNCALIBRATED hypotheses pending real-image evaluation; no quality improvement is claimed.
->
-> ⚠️ **Partly verified provider.** One real call confirmed the request shape is accepted; strength semantics and `negative_prompt` support are still unverified. `StabilityAiVisionProvider` was written without fully checking
-> Stability AI's current API; its request/response format must be verified against their docs
-> and one real call before shipping. Vision Studio has no payments or credits, only the daily limit.
 > ⚠️ **V22–V24 numbering is tentative.** The Neon database already has an unrelated applied V21 (`project execution tracking`) whose file is not in this repo,
-> so `V22__vision_jobs.sql`, `V23__vision_job_preferences.sql` and `V24__category_hierarchy.sql` skip past it. Locally, `SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS=*:missing` in `.env` tolerates the missing V21. Recover that file and renumber before deploying.
+> so `V22`, `V23` (Vision Studio, since removed) and `V24__category_hierarchy.sql` skip past it. `V45` drops the retired `vision_jobs` table. Locally, `SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS=*:missing` in `.env` tolerates the missing V21. Recover that file and renumber before deploying.
 
 > ⚠️ **Password reset delivery is not wired up.** `PasswordResetNotifier` currently has
 > one implementation, `LoggingPasswordResetNotifier`, which writes the reset token to the
@@ -481,6 +468,9 @@ migration, is a new `V{n}__description.sql` file.
 | V41 | `admin_settings_audit_log.sql` | `users.last_login_at` + `password_changed_at`; `admin_settings` satellite (display title/location + the two alert toggles); `admin_audit_log`; `bookings.sla_alert_sent_at` |
 | V42 | `offers.sql` | `offers` table for the customer-app home banner (target type/value, schedule window, on/off switch, sort order, Cloudinary image + public id) |
 | V43 | `offer_pricing.sql` | Optional price block on `offers`: `original_price`, `price`, `price_label`, `footnote` |
+| V44 | `rate_limit_counters.sql` | Shared fixed-window counters for auth/upload rate limits (see `docs/AUTH_ABUSE_PROTECTION.md`) |
+| V45 | `drop_vision_jobs.sql` | Drops the retired Vision Studio `vision_jobs` table (irreversible; rows deleted) |
+
 
 ## 💡 Design Notes / Extensibility
 
