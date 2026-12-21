@@ -1,8 +1,8 @@
-package com.velora.backend.controller.report;
+package com.velora.backend.controller.project;
 
-import com.velora.backend.dto.report.CustomerProgressUpdateResponse;
+import com.velora.backend.dto.project.CustomerProgressUpdateResponse;
 import com.velora.backend.security.UserPrincipal;
-import com.velora.backend.service.report.CustomerUpdateService;
+import com.velora.backend.service.project.CustomerUpdateService;
 import com.velora.backend.util.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

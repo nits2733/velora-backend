@@ -71,7 +71,6 @@ class UserPrincipalPermissionsTest {
     void everyDirectorLevelPermissionIsAlsoListedAsDirectorLevelOnlyOnPurpose() {
         assertThat(Permission.values()).filteredOn(Permission::isDirectorLevel).containsExactlyInAnyOrder(
                 Permission.GRANT_DIRECTOR_PERMISSIONS, Permission.APPROVE_COMMERCIAL_EXCEPTIONS,
-                Permission.MANAGE_COMMERCIAL_LIMITS, Permission.VERIFY_PAYMENTS, Permission.MANAGE_PAYMENT_TERMS,
-                Permission.RECEIVE_ESCALATIONS);
+                Permission.MANAGE_COMMERCIAL_LIMITS, Permission.VERIFY_PAYMENTS, Permission.MANAGE_PAYMENT_TERMS);
     }
 }

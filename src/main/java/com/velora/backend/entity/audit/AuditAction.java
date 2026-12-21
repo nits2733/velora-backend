@@ -51,7 +51,9 @@ public enum AuditAction {
     PROJECT_STATUS_CHANGED("Changed a project status"),
     PROJECT_ADVANCE_EXCEPTION("Authorised an exception to the initial payment condition"),
     PROJECT_TASK_CHANGED("Added, changed or removed a project planning task"),
+    /** Historical: the worker directory was removed; kept so existing audit rows still load. */
     WORKER_CHANGED("Added or changed a worker record"),
+    /** Historical: daily reports were removed; kept so existing audit rows still load. */
     DAILY_REPORT_REVIEWED("Approved a daily report or asked for a correction"),
     CUSTOMER_UPDATE_CHANGED("Created, published or withdrew a customer progress update"),
     PAYMENT_REQUEST_CREATED("Created a payment request"),

@@ -33,21 +33,13 @@ public enum Permission {
     CREATE_PROJECTS("Create projects and assign supervisors", Group.PROJECTS, false),
     VIEW_ALL_PROJECTS("See every project, not only assigned ones", Group.PROJECTS, false),
     SUPERVISE_PROJECTS("Act as a site supervisor on assigned projects", Group.PROJECTS, false),
-    MANAGE_WORKFORCE("Manage worker records and assignments", Group.PROJECTS, false),
-    MANAGE_MATERIALS("Manage project materials and supplier quotations", Group.PROJECTS, false),
-    REVIEW_DAILY_REPORTS("Review daily reports and publish customer updates", Group.PROJECTS, false),
-    MANAGE_DESIGN_DOCUMENTS("Manage drawings, specifications and design approvals", Group.PROJECTS, false),
 
     // --- Payments and closure
     RECORD_PAYMENTS("Create payment requests and record payments", Group.FINANCE, false),
     VERIFY_PAYMENTS("Verify recorded payments", Group.FINANCE, true),
     MANAGE_PAYMENT_TERMS("Change payment terms or grant credit", Group.FINANCE, true),
-    MANAGE_CHANGE_ORDERS("Prepare change orders and record customer approval", Group.FINANCE, false),
-    VERIFY_INSPECTIONS("Verify inspections and close projects", Group.FINANCE, false),
 
     // --- Customer care and content
-    MANAGE_COMPLAINTS("Assign and resolve complaints", Group.CARE, false),
-    RECEIVE_ESCALATIONS("Receive escalated complaints and project problems", Group.CARE, true),
     MANAGE_SHOWCASE("Manage the design showcase", Group.CARE, false),
     VIEW_REPORTS("View management dashboards and reports", Group.CARE, false);
 
