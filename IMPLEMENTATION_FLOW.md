@@ -3396,3 +3396,17 @@ Full detail in `docs/AUTH_ABUSE_PROTECTION.md`; the moving parts:
 - `ImageUrlPolicy` validates customer/professional-supplied image URLs; `ImageMetadataStripper` removes EXIF/text metadata from JPEG/PNG before storage.
 - `PortfolioItemService`: non-admin writes require an APPROVED professional and always save status DRAFT (admin publishes).
 - `UploadController` (`/api/uploads`) uses the same rate limiter and validator as `/api/media/upload`.
+
+## 31. Projects & Supervisor Assignment (Checkpoint 4)
+
+Flow: customer accepts a quotation → project creators are notified (`QUOTATION_ACCEPTED_PROJECT_DUE`) → Admin calls `POST /api/projects` → one `projects` row (`GV-YYYY-NNN`) in `SETUP` → Admin assigns a primary supervisor (+ optional additional) → project can `start` only when it has a primary supervisor **and** the advance-payment condition is met → `IN_PROGRESS` / `ON_HOLD` / `CANCELLED`.
+
+Layers: `ProjectController` → `ProjectMapper` → `ProjectService` / `ProjectSupervisorService` / `ProjectTaskService` (shared `ProjectSupport`, pure `ProjectRules`) → `repository.project.*`.
+
+- **Idempotent conversion:** the booking row is locked (`findWithLockById`) before the existence check; `projects.booking_id` and `quotation_id` are unique. A repeat call returns the existing project (200).
+- **Race-free code:** `project_code_counter` is a single row locked `PESSIMISTIC_WRITE`; the year change resets the sequence (pending business decision).
+- **Payment gate:** `AdvancePaymentGate` → `PaymentModuleNotBuiltGate` (always false). Only bypass: Director advance exception (`MANAGE_PAYMENT_TERMS`) stored with reason/by/at. Replace the gate when payments are built.
+- **Supervisors:** history rows with `ended_at`; partial unique indexes allow one active primary and one active row per person per project. Eligible = STAFF, not suspended, `SUPERVISE_PROJECTS`.
+- **Access:** manage `CREATE_PROJECTS`; see all `VIEW_ALL_PROJECTS`; supervisors only assigned projects, prices hidden.
+- **Delay:** today (Asia/Kolkata) after planned end, or any incomplete task past its deadline.
+- **Customer:** `GET /api/bookings/{id}/project` returns code, planned dates, supervisor name only.

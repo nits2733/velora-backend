@@ -66,8 +66,8 @@ public class AuthService {
      */
     @Transactional
     public OtpResponse register(RegisterRequest request) {
-        if (request.role() == Role.ADMIN) {
-            throw new IllegalArgumentException("Cannot self-register as an admin account");
+        if (request.role() == Role.ADMIN || request.role() == Role.STAFF) {
+            throw new IllegalArgumentException("Cannot self-register as an admin or staff account");
         }
 
         String normalizedEmail = request.email().trim().toLowerCase();
@@ -189,9 +189,11 @@ public class AuthService {
         User user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new UserNotFoundException("Invalid email or password"));
 
-        if (user.getRole() != Role.ADMIN) {
+        if (user.getRole() != Role.ADMIN && user.getRole() != Role.STAFF) {
             throw new BadCredentialsException("Invalid email or password");
         }
+        // Same as the customer login: no code is emailed to a suspended account.
+        requireNotSuspended(user);
 
         rateLimiterService.checkLoginOtpIssue(normalizedEmail);
         otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.LOGIN);

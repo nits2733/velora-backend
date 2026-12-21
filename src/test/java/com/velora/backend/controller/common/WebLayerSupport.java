@@ -3,6 +3,7 @@ package com.velora.backend.controller.common;
 import com.velora.backend.config.CorsProperties;
 import com.velora.backend.config.SecurityConfig;
 import com.velora.backend.config.StorageProperties;
+import com.velora.backend.entity.user.Permission;
 import com.velora.backend.entity.user.Role;
 import com.velora.backend.security.JwtAuthFilter;
 import com.velora.backend.security.JwtService;
@@ -14,6 +15,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import java.util.Set;
 
 import static org.mockito.Mockito.mock;
 
@@ -66,6 +69,14 @@ public class WebLayerSupport {
      * {@code JwtServiceTest}, and what these tests care about is what the chain does once
      * an identity (or none) is established.
      */
+    /** Authenticate a request as a STAFF account holding exactly the given permissions. */
+    public static RequestPostProcessor asStaff(Long userId, Permission... permissions) {
+        UserPrincipal principal = new UserPrincipal(userId, "staff" + userId + "@velora.test", "hash", Role.STAFF,
+                false, null, Set.of(permissions));
+        return SecurityMockMvcRequestPostProcessors.authentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+    }
+
     public static RequestPostProcessor as(Long userId, Role role) {
         UserPrincipal principal = new UserPrincipal(userId, "user" + userId + "@velora.test", "hash", role);
         return SecurityMockMvcRequestPostProcessors.authentication(

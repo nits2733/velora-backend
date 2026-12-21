@@ -139,8 +139,8 @@ public class UserService {
     public void deleteAccount(Long userId) {
         User user = findUser(userId);
 
-        if (user.getRole() == Role.ADMIN) {
-            throw new UnauthorizedActionException("Admin accounts cannot be deleted from the app");
+        if (user.getRole() == Role.ADMIN || user.getRole() == Role.STAFF) {
+            throw new UnauthorizedActionException("Admin and staff accounts cannot be deleted from the app");
         }
         boolean hasOpenBookings = user.getRole() == Role.PROFESSIONAL
                 ? bookingRepository.existsByProfessionalIdAndStatusIn(userId, OPEN_STATUSES)

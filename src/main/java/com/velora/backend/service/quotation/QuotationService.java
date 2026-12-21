@@ -36,54 +36,10 @@ public class QuotationService {
     private final BookingRepository bookingRepository;
     private final QuotationMapper quotationMapper;
     private final BookingEventRecorder eventRecorder;
-
-    @Transactional
-    public QuotationResponse saveDraft(Long professionalId, Long bookingId, SaveQuotationRequest request) {
-        lockBooking(bookingId);
-        Booking booking = findBooking(bookingId);
-        if (!isAssignedProfessional(professionalId, booking)) {
-            throw bookingNotFound(bookingId);
-        }
-
-        Quotation quotation = quotationRepository.findByBookingId(bookingId)
-                .orElseGet(() -> Quotation.builder()
-                        .booking(booking)
-                        .status(QuotationStatus.DRAFT)
-                        .totalAmount(BigDecimal.ZERO)
-                        .build());
-
-        if (quotation.getId() != null && quotation.getStatus() != QuotationStatus.DRAFT) {
-            throw new InvalidStateTransitionException(
-                    "Cannot edit a quotation once it has been sent, accepted, or rejected");
-        }
-
-        quotation.setNotes(request.notes());
-        quotation.setValidUntil(request.validUntil());
-        replaceLineItems(quotation, request.lineItems());
-
-        return quotationMapper.toResponse(quotationRepository.save(quotation));
-    }
-
-    @Transactional
-    public QuotationResponse send(Long professionalId, Long bookingId) {
-        lockBooking(bookingId);
-        Quotation quotation = findQuotationByBooking(bookingId);
-        if (!isAssignedProfessional(professionalId, quotation.getBooking())) {
-            throw quotationNotFound(bookingId);
-        }
-
-        if (quotation.getStatus() != QuotationStatus.DRAFT) {
-            throw new InvalidStateTransitionException("Only a draft quotation can be sent");
-        }
-        if (quotation.getLineItems().isEmpty()) {
-            throw new IllegalArgumentException("Cannot send a quotation with no line items");
-        }
-
-        quotation.setStatus(QuotationStatus.SENT);
-        QuotationResponse response = quotationMapper.toResponse(quotationRepository.save(quotation));
-        eventRecorder.recordQuotationSent(quotation.getBooking());
-        return response;
-    }
+    private final com.velora.backend.repository.quotation.QuotationEventRepository eventRepository;
+    private final com.velora.backend.repository.user.UserRepository userRepository;
+    private final QuotationPdfService pdfService;
+    private final com.velora.backend.service.commercial.CommercialSettingsService settingsService;
 
     @Transactional
     public QuotationResponse accept(Long customerId, Long bookingId) {
@@ -137,6 +93,16 @@ public class QuotationService {
         return quotationMapper.toResponse(quotation);
     }
 
+    /** The customer's own copy: only once it has been sent to them, and only for the request's customer. */
+    @Transactional(readOnly = true)
+    public byte[] pdfForCustomer(Long customerId, Long bookingId) {
+        Quotation quotation = findQuotationByBooking(bookingId);
+        if (!quotation.getBooking().getCustomer().getId().equals(customerId) || quotation.getStatus() == QuotationStatus.DRAFT) {
+            throw quotationNotFound(bookingId);
+        }
+        return pdfService.render(quotation, settingsService.load());
+    }
+
     private QuotationResponse respond(Long customerId, Long bookingId, QuotationStatus newStatus, String reason) {
         lockBooking(bookingId);
         Quotation quotation = findQuotationByBooking(bookingId);
@@ -156,6 +122,11 @@ public class QuotationService {
             quotation.setRejectionReason(Text.trimToNull(reason));
         }
         QuotationResponse response = quotationMapper.toResponse(quotationRepository.save(quotation));
+        eventRepository.save(com.velora.backend.entity.quotation.QuotationEvent.builder().quotation(quotation)
+                .revisionNumber(quotation.getRevision())
+                .eventType(newStatus == QuotationStatus.ACCEPTED ? com.velora.backend.entity.quotation.QuotationEventType.ACCEPTED
+                        : com.velora.backend.entity.quotation.QuotationEventType.REJECTED)
+                .actor(userRepository.getReferenceById(customerId)).note(newStatus == QuotationStatus.REJECTED ? Text.trimToNull(reason) : null).build());
         if (newStatus == QuotationStatus.ACCEPTED) {
             eventRecorder.recordQuotationAccepted(quotation.getBooking());
         } else if (newStatus == QuotationStatus.REJECTED) {
@@ -164,47 +135,9 @@ public class QuotationService {
         return response;
     }
 
-    private void replaceLineItems(Quotation quotation, List<QuotationLineItemRequest> lineItemRequests) {
-        quotation.getLineItems().clear();
-
-        BigDecimal total = BigDecimal.ZERO;
-        int sortOrder = 0;
-        for (QuotationLineItemRequest itemRequest : lineItemRequests) {
-            requireAmountMatchesQuantityTimesPrice(itemRequest, sortOrder + 1);
-            QuotationLineItem lineItem = QuotationLineItem.builder()
-                    .quotation(quotation)
-                    .description(itemRequest.description())
-                    .quantity(itemRequest.quantity())
-                    .unit(itemRequest.unit())
-                    .unitPrice(itemRequest.unitPrice())
-                    .amount(itemRequest.amount())
-                    .sortOrder(sortOrder++)
-                    .build();
-            quotation.getLineItems().add(lineItem);
-            total = total.add(itemRequest.amount());
-        }
-        quotation.setTotalAmount(total);
-    }
-
     /** Serialises state changes on one booking and its quotation (see BookingRepository.findWithLockById). */
     private void lockBooking(Long bookingId) {
         bookingRepository.findWithLockById(bookingId);
-    }
-
-    /**
-     * When a line states both a quantity and a unit price, its amount must be exactly their product (to the
-     * paisa) - otherwise the printed "2 x 500" could total anything. A line with only an amount (a lump sum)
-     * is unaffected.
-     */
-    private static void requireAmountMatchesQuantityTimesPrice(QuotationLineItemRequest item, int lineNumber) {
-        if (item.quantity() == null || item.unitPrice() == null) {
-            return;
-        }
-        BigDecimal expected = item.quantity().multiply(item.unitPrice()).setScale(2, java.math.RoundingMode.HALF_UP);
-        if (item.amount().setScale(2, java.math.RoundingMode.HALF_UP).compareTo(expected) != 0) {
-            throw new IllegalArgumentException(
-                    "Line " + lineNumber + ": amount must equal quantity x unit price (" + expected + ")");
-        }
     }
 
     private boolean isAssignedProfessional(Long professionalId, Booking booking) {

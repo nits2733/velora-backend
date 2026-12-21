@@ -42,7 +42,7 @@ class QuotationViewedTrackingTest {
 
     @BeforeEach
     void setUp() {
-        service = new QuotationService(quotationRepository, bookingRepository, new QuotationMapper(), eventRecorder);
+        service = new QuotationService(quotationRepository, bookingRepository, new QuotationMapper(), eventRecorder, org.mockito.Mockito.mock(com.velora.backend.repository.quotation.QuotationEventRepository.class), org.mockito.Mockito.mock(com.velora.backend.repository.user.UserRepository.class), org.mockito.Mockito.mock(QuotationPdfService.class), org.mockito.Mockito.mock(com.velora.backend.service.commercial.CommercialSettingsService.class));
     }
 
     private Quotation quotation(QuotationStatus status) {

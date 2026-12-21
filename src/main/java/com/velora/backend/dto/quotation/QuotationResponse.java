@@ -16,6 +16,10 @@ public record QuotationResponse(
         Instant createdAt,
         Instant updatedAt,
         String rejectionReason,
-        Instant validUntil
+        Instant validUntil,
+        /** Additive, for clients that want them: QT-<id>, the revision that was sent, and the agreed payment terms. */
+        String quotationNumber,
+        int revision,
+        String paymentTerms
 ) {
 }

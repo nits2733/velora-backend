@@ -56,7 +56,7 @@ call at Velora's current scale.
 |---|---|---|
 | Customer app | `velora-frontend` | `CUSTOMER` |
 | Professional app | [`velora-professional-app`](https://github.com/nits2733/velora-professional-app) | `PROFESSIONAL` |
-| Admin dashboard | [`velora-admin-dashboard`](https://github.com/nits2733/velora-admin-dashboard) | `ADMIN` |
+| Admin dashboard | [`velora-admin-dashboard`](https://github.com/nits2733/velora-admin-dashboard) | `ADMIN`, `STAFF` |
 
 ## 🧰 Tech Stack
 
@@ -267,6 +267,44 @@ work, so a painter's or plumber's item simply has no row there. See
 All endpoints are prefixed `/api`. Protected endpoints require
 `Authorization: Bearer <token>`.
 
+<details>
+<summary><b>🧑‍💼 Staff accounts &amp; permissions</b></summary>
+
+One `STAFF` account type; what each person may do comes from granted permissions (`Permission` enum, 25 duties). The legacy `ADMIN` role implicitly holds every non-director permission plus `GRANT_DIRECTOR_PERMISSIONS`, which is how the first Director grants the director-level ones (`VERIFY_PAYMENTS`, `APPROVE_COMMERCIAL_EXCEPTIONS`, `MANAGE_COMMERCIAL_LIMITS`, `MANAGE_PAYMENT_TERMS`, `RECEIVE_ESCALATIONS`). Nobody edits their own permissions or status. A staff member signs in at `/auth/admin/login` and sets their own password through "forgot password".
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/admin/staff/me/access` | ADMIN / STAFF | Your role and effective permissions |
+| GET | `/admin/staff/permissions` | `MANAGE_STAFF` | Permission catalogue (grouped, director-level marked) |
+| GET | `/admin/staff?page=&size=` | `MANAGE_STAFF` | Staff and the legacy admin, with effective permissions |
+| POST | `/admin/staff` | `MANAGE_STAFF` | Create a staff account (no password) |
+| PUT | `/admin/staff/{id}/permissions` | `MANAGE_STAFF` | Replace permissions; director-level needs `GRANT_DIRECTOR_PERMISSIONS` |
+| PUT | `/admin/staff/{id}/status` | `MANAGE_STAFF` | Suspend (revokes refresh tokens) or reinstate |
+
+</details>
+
+<details>
+<summary><b>📅 Site visits</b></summary>
+
+Internal record; the customer sees only date, time, visitor name and status. One live (`SCHEDULED`) visit per request. Video upload is not built yet (photos only).
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/site-visits/visitors` | `SCHEDULE_SITE_VISITS` | Active supervisors / technical staff who can be assigned |
+| GET | `/site-visits/enquiries/{bookingId}` | `SCHEDULE_SITE_VISITS` | Customer, category and address of a request |
+| POST | `/site-visits` | `SCHEDULE_SITE_VISITS` | Schedule a visit and assign the visitor (notifies customer and visitor) |
+| GET | `/site-visits?status=&visitorId=&page=&size=` | ADMIN / STAFF | Schedulers see all; anyone else only their own |
+| GET | `/site-visits/{id}` | visitor or scheduler | Full internal record |
+| PUT | `/site-visits/{id}/schedule` | `SCHEDULE_SITE_VISITS` | Reschedule / change visitor |
+| POST | `/site-visits/{id}/cancel` | `SCHEDULE_SITE_VISITS` | Cancel; the reason stays internal |
+| PUT | `/site-visits/{id}/record` | visitor or scheduler | Customer requirements, inspection report, technical handoff |
+| POST / DELETE | `/site-visits/{id}/measurements[/{mid}]` | visitor or scheduler | Add / remove a measured area |
+| POST / DELETE | `/site-visits/{id}/media[/{mid}]` | visitor or scheduler | Attach / remove an uploaded photo (`/media/upload`, folder `site-visits`) |
+| POST | `/site-visits/{id}/complete` | visitor or scheduler | Complete (needs the inspection report); locks the record |
+| GET | `/bookings/{bookingId}/site-visits` | CUSTOMER (owner) | Date, time, visitor name, status |
+
+</details>
+
 <details open>
 <summary><b>🔐 Auth &amp; sessions</b></summary>
 
@@ -403,11 +441,65 @@ candidates while assigning a booking.
 
 | Method | Path | Role | Description |
 |---|---|---|---|
-| PUT | `/bookings/{bookingId}/quotation` | PROFESSIONAL (assigned) | Create/replace a draft quotation |
-| POST | `/bookings/{bookingId}/quotation/send` | PROFESSIONAL (assigned) | Send the draft to the customer |
+| — | ~~`PUT /bookings/{id}/quotation`, `POST .../send`~~ | — | **Retired.** Professionals no longer author or send quotations; the Admin owns the final quotation (`/commercial/*` below) |
+| GET | `/bookings/{bookingId}/quotation/pdf` | CUSTOMER (owner) | The Grihvasu-branded PDF of the quotation sent to the customer (never a draft; no internal data) |
 | GET | `/bookings/{bookingId}/quotation` | participant, ADMIN | Get the quotation (the customer's first open is recorded as `viewedAt`). An admin reads any quotation, drafts included (a customer never sees a draft) |
 | PATCH | `/bookings/{bookingId}/quotation/accept` | CUSTOMER (owner) | Accept a sent quotation |
 | PATCH | `/bookings/{bookingId}/quotation/reject` | CUSTOMER (owner) | Reject a sent quotation |
+</details>
+
+<details>
+<summary><b>🧮 Admin-owned quotations & Director approval (internal, <code>/commercial</code>)</b></summary>
+
+Admin owns the final commercial quotation. Technical staff give estimate inputs only; a Director approves commercial exceptions; customers see only the final customer lines and total. Exact permissions are checked in the services (the controller gate is ADMIN/STAFF). Legacy `ADMIN` holds every non-Director permission plus `GRANT_DIRECTOR_PERMISSIONS`; Director duties (`APPROVE_COMMERCIAL_EXCEPTIONS`, `MANAGE_COMMERCIAL_LIMITS`, `MANAGE_PAYMENT_TERMS`) must be granted to a staff account.
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/commercial/settings` | `PREPARE_QUOTATIONS` or Director duty | Limits, standard terms, document details and `unconfigured[]` (what is still not supplied) |
+| PUT | `/commercial/settings/limits` | `MANAGE_COMMERCIAL_LIMITS` | Max discount %, min margin %, self-approval policy. Null clears a value to "not configured" |
+| PUT | `/commercial/settings/payment-terms` | `MANAGE_PAYMENT_TERMS` | Standard payment terms |
+| PUT | `/commercial/settings/document` | `PREPARE_QUOTATIONS` | Company details, tax statement and T&C printed on the PDF |
+| GET | `/commercial/bookings/{bookingId}/workspace` | `PREPARE_QUOTATIONS` or `APPROVE_COMMERCIAL_EXCEPTIONS` | Request, site visits, estimate inputs and the quotation (with costing) in one call |
+| PUT | `/commercial/bookings/{bookingId}/quotation` | `PREPARE_QUOTATIONS` | Save the draft: cost lines (MATERIAL/LABOUR/TRANSPORT/OTHER), margin %, discount %, customer lines, terms. Any edit voids a previous approval. Not allowed once sent (revise) or accepted |
+| GET | `/commercial/quotations/pending-approval` | `APPROVE_COMMERCIAL_EXCEPTIONS` | Quotations waiting for a Director |
+| GET | `/commercial/quotations/{id}` | viewer | Internal view: pricing, cost lines, approval block, `workflowStatus` |
+| POST | `/commercial/quotations/{id}/submit` | `PREPARE_QUOTATIONS` | Work out whether approval is needed; needs cost lines, margin, and customer lines that add up to the list price |
+| POST | `/commercial/quotations/{id}/decision` | `APPROVE_COMMERCIAL_EXCEPTIONS` | `{approve, comment?}`; a rejection needs a comment. The preparer cannot approve their own unless the Director has allowed it |
+| POST | `/commercial/quotations/{id}/send` | `PREPARE_QUOTATIONS` | Dispatch to the customer. Blocked while approval is pending/rejected. Freezes a revision snapshot |
+| POST | `/commercial/quotations/{id}/revise` | `PREPARE_QUOTATIONS` | From SENT or REJECTED back to an editable DRAFT, revision + 1. An ACCEPTED quotation is never changed (change orders come later) |
+| GET | `/commercial/quotations/{id}/history`, `/revisions/{n}`, `/pdf` | viewer | Event log, a frozen revision, and the customer PDF as the customer would get it |
+| GET / POST | `/bookings/{bookingId}/estimate-inputs` | `PROVIDE_ESTIMATE_INPUT` (or `SUPERVISE_PROJECTS` on an assigned visit) | Technical estimate inputs; providers see only their own |
+| PUT / DELETE | `/estimate-inputs/{id}` , `/estimate-inputs/{id}/media[/{mid}]` | author | Edit/delete own input, attach photos (locked once the quotation is accepted) |
+
+**Pricing:** list = cost ÷ (1 − margin%) (margin is on the selling price); discount is a system-generated negative line, so lines always sum to the total; no tax is calculated. **Approval triggers** (fail-closed — nothing has a default value): discount above the configured maximum, margin below the configured minimum, special terms/credit or payment terms that differ from the standard. A high total alone is not a trigger. Unconfigured limits force approval.
+
+</details>
+
+<details>
+<summary><b>🏗️ Projects & supervisors (internal, <code>/projects</code>)</b></summary>
+
+Admin converts an **accepted** quotation into exactly one project (`GV-YYYY-NNN`). Acceptance does not create it; it notifies project creators (`QUOTATION_ACCEPTED_PROJECT_DUE`). Execution status (`SETUP`, `IN_PROGRESS`, `ON_HOLD`, `CANCELLED`) is separate from the customer's enquiry/quotation status and from the 20-stage internal view. Access: manage = `CREATE_PROJECTS`; see all = manage or `VIEW_ALL_PROJECTS`; a `SUPERVISE_PROJECTS` holder sees only projects they are assigned to, without prices.
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/projects/awaiting-creation` | `CREATE_PROJECTS` | Accepted quotations that have no project yet |
+| POST | `/projects` | `CREATE_PROJECTS` | `{quotationId, description?, plannedStartDate?, plannedEndDate?, primarySupervisorId?}`. 201 new, 200 if one already exists (idempotent, race-safe) |
+| GET | `/projects` | any project permission | Filters `status`, `search`, `supervisorId`, `delayed`, `mine`; paginated |
+| GET | `/projects/{id}` , `/{id}/history` | assigned supervisor or see-all | Detail with readiness blockers, payment condition, delay reasons, tasks; history = events + every supervisor assignment |
+| GET | `/projects/supervisors` | `CREATE_PROJECTS` | Eligible supervisors (STAFF, active, `SUPERVISE_PROJECTS`) with workload |
+| PUT | `/projects/{id}` | `CREATE_PROJECTS` | Description and planned dates |
+| PUT | `/projects/{id}/primary-supervisor` | `CREATE_PROJECTS` | Exactly one primary; the previous one is ended (history kept) |
+| POST / DELETE | `/projects/{id}/supervisors[/{userId}]` | `CREATE_PROJECTS` | Add / remove additional supervisors (same powers; primary cannot be removed, only replaced) |
+| POST | `/projects/{id}/start` | `CREATE_PROJECTS` | Needs a primary supervisor **and** the initial payment condition |
+| POST | `/projects/{id}/hold`, `/resume`, `/cancel` | `CREATE_PROJECTS` | Hold and cancel need a reason |
+| POST | `/projects/{id}/advance-exception` | `MANAGE_PAYMENT_TERMS` (Director) | Records an authorised start without a verified advance; reason, by and at stored |
+| POST / PUT / DELETE | `/projects/{id}/tasks[/{taskId}]`, `POST .../complete` | manager or assigned supervisor | Planned task with deadline and responsible supervisor |
+| GET | `/bookings/{bookingId}/project` | CUSTOMER (owner) | Safe view only: `projectCode`, planned dates, supervisor name |
+
+**Delay rule:** delayed when today (Asia/Kolkata) is after the planned end date, or any incomplete task is past its deadline. A missed daily report is not a trigger.
+**Payment gate:** the payment module is not built, so `AdvancePaymentGate` (`PaymentModuleNotBuiltGate`) always answers "not satisfied"; the only way past it today is the recorded Director exception. No payment is ever faked.
+**Pending business decisions:** project-code year reset (`grihvasu.project.code-prefix` sets the prefix, default `GV`), customer-facing project status wording, and the 20-stage derivation.
+
 </details>
 
 <details>
@@ -470,6 +562,10 @@ migration, is a new `V{n}__description.sql` file.
 | V43 | `offer_pricing.sql` | Optional price block on `offers`: `original_price`, `price`, `price_label`, `footnote` |
 | V44 | `rate_limit_counters.sql` | Shared fixed-window counters for auth/upload rate limits (see `docs/AUTH_ABUSE_PROTECTION.md`) |
 | V45 | `drop_vision_jobs.sql` | Drops the retired Vision Studio `vision_jobs` table (irreversible; rows deleted) |
+| V46 | `staff_accounts_and_permissions.sql` | Allows role `STAFF`; adds `staff_permissions` (user, permission) |
+| V47 | `site_visits.sql` | Adds `site_visits`, `site_visit_measurements`, `site_visit_media` (one live visit per booking, enforced by a partial unique index) |
+| V48 | `admin_quotation_management.sql` | Adds revision/margin/discount/approval/dispatch columns to `quotations`; `quotation_cost_lines`, `quotation_revisions`, `quotation_events`, single-row `commercial_settings` (all business values null), `estimate_inputs` (+ items, media); `quotation_line_items.kind` |
+| V49 | `projects_and_supervisors.sql` | `project_code_counter` (single row), `projects` (unique booking and quotation), `project_supervisors` (partial unique indexes: one active primary, one active row per person), `project_events`, `project_plan_tasks` |
 
 
 ## 💡 Design Notes / Extensibility

@@ -16,5 +16,21 @@ public enum NotificationType {
     /** To admins: the professional they assigned turned the job down (recorded by an admin); the booking is back in the pool. */
     ASSIGNMENT_DECLINED,
     /** To admins (who have not muted it): an urgent request has waited past the SLA with no professional assigned. */
-    URGENT_SLA_BREACHED
+    URGENT_SLA_BREACHED,
+    /** To the customer: a site visit was scheduled, moved, cancelled or completed (date, time, visitor and status only). */
+    SITE_VISIT_SCHEDULED,
+    SITE_VISIT_RESCHEDULED,
+    SITE_VISIT_CANCELLED,
+    SITE_VISIT_COMPLETED,
+    /** To the visitor (staff): a site visit was assigned to them or changed. */
+    SITE_VISIT_ASSIGNED,
+    /** To staff who can approve commercial exceptions: a quotation is waiting for their decision. */
+    QUOTATION_APPROVAL_REQUESTED,
+    /** To the staff member who asked: the Director approved or rejected. */
+    QUOTATION_APPROVAL_DECIDED,
+    /** To staff who may create projects: a customer accepted a quotation, so a project can now be created. */
+    QUOTATION_ACCEPTED_PROJECT_DUE,
+    /** To a supervisor: they were made primary or additional supervisor of a project, or removed from one. */
+    PROJECT_ASSIGNED,
+    PROJECT_UNASSIGNED
 }

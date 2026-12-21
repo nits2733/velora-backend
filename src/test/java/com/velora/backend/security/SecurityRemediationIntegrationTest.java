@@ -118,16 +118,23 @@ class SecurityRemediationIntegrationTest {
                 .requestType(RequestType.INDIVIDUAL_SERVICE).status(BookingStatus.CONFIRMED)
                 .scheduledAt(Instant.now().plus(1, ChronoUnit.DAYS)).build());
 
-        long start = System.nanoTime();
+        // The professional authoring endpoint is retired: a professional can no longer write a quotation.
         mvc.perform(put("/api/bookings/" + booking.getId() + "/quotation").with(WebLayerSupport.as(pro.getId(), Role.PROFESSIONAL))
                         .contentType("application/json")
-                        .content("{\"lineItems\":[{\"description\":\"x\",\"amount\":1e50000000}]}"))
+                        .content("{\"lineItems\":[{\"description\":\"x\",\"amount\":1}]}"))
+                .andExpect(status().is4xxClientError());
+
+        String path = "/api/commercial/bookings/" + booking.getId() + "/quotation";
+        long start = System.nanoTime();
+        mvc.perform(put(path).with(WebLayerSupport.as(1L, Role.ADMIN))
+                        .contentType("application/json")
+                        .content("{\"costLines\":[],\"lineItems\":[{\"description\":\"x\",\"amount\":1e50000000}]}"))
                 .andExpect(status().isBadRequest());
         assertThat((System.nanoTime() - start) / 1_000_000).as("ms").isLessThan(3000);
 
-        mvc.perform(put("/api/bookings/" + booking.getId() + "/quotation").with(WebLayerSupport.as(pro.getId(), Role.PROFESSIONAL))
+        mvc.perform(put(path).with(WebLayerSupport.as(1L, Role.ADMIN))
                         .contentType("application/json")
-                        .content("{\"lineItems\":[{\"description\":\"x\",\"quantity\":100,\"unitPrice\":500.00,\"amount\":1.00}]}"))
+                        .content("{\"costLines\":[],\"lineItems\":[{\"description\":\"x\",\"quantity\":100,\"unitPrice\":500.00,\"amount\":1.00}]}"))
                 .andExpect(status().isBadRequest());
     }
 

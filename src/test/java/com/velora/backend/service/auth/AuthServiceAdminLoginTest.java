@@ -87,4 +87,16 @@ class AuthServiceAdminLoginTest {
 
         verifyNoInteractions(userRepository, otpService);
     }
+
+    @Test
+    void aSuspendedStaffAccountGetsNoLoginOtp() {
+        User suspended = user(Role.STAFF);
+        suspended.setAccountStatus(com.velora.backend.entity.user.AccountStatus.SUSPENDED);
+        when(userRepository.findByEmail("admin@velora.com")).thenReturn(Optional.of(suspended));
+
+        assertThatThrownBy(() -> authService.adminLogin(new LoginRequest("admin@velora.com", "Staff@12345")))
+                .isInstanceOf(com.velora.backend.exception.AuthenticationFailedException.class);
+
+        verifyNoInteractions(otpService);
+    }
 }

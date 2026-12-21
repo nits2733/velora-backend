@@ -16,7 +16,9 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        User user = userRepository.findByEmail(email)
+        // Loads the staff permissions too: every request's authorities are rebuilt from here, so a permission
+        // revoked in the database stops working on the very next request, not when the token expires.
+        User user = userRepository.findWithPermissionsByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("No user found with email: " + email));
         return UserPrincipal.fromEntity(user);
     }

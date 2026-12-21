@@ -2,6 +2,8 @@ package com.velora.backend.entity.quotation;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -51,4 +53,10 @@ public class QuotationLineItem {
 
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
+
+    /** ITEM is authored by Admin; DISCOUNT is the system-generated (negative) line that keeps the lines summing to the total. */
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private LineKind kind = LineKind.ITEM;
 }

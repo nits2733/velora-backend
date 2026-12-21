@@ -2,7 +2,9 @@ package com.velora.backend.entity.user;
 
 import com.velora.backend.entity.professional.ProfessionalProfile;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -10,6 +12,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -23,6 +26,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import jakarta.persistence.EntityListeners;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "users")
@@ -92,4 +97,17 @@ public class User {
     /** Inverse side of {@link ProfessionalProfile#user} - null unless role is PROFESSIONAL. */
     @OneToOne(mappedBy = "user", fetch = FetchType.LAZY)
     private ProfessionalProfile professionalProfile;
+
+    /**
+     * Duties granted to a STAFF account (empty for every other role). Lazy on purpose: customers vastly
+     * outnumber staff and most reads never need this. Whoever needs it loads it through
+     * {@code UserRepository#findWithPermissionsByEmail} or {@code #findWithPermissionsById}.
+     */
+    @Builder.Default
+    @org.hibernate.annotations.BatchSize(size = 50)
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "staff_permissions", joinColumns = @JoinColumn(name = "user_id"))
+    @Column(name = "permission", nullable = false, length = 60)
+    @Enumerated(EnumType.STRING)
+    private Set<Permission> permissions = new HashSet<>();
 }

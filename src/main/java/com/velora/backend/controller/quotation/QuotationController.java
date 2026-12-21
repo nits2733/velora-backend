@@ -25,27 +25,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/bookings/{bookingId}/quotation")
 @RequiredArgsConstructor
-@Tag(name = "Quotations", description = "Post-consultation line-item estimate for a booking")
+@Tag(name = "Quotations", description = "The customer view of a quotation: read, accept, reject. Quotations are authored by Admin through the commercial quotation endpoints")
 public class QuotationController {
 
     private final QuotationService quotationService;
-
-    @PutMapping
-    @PreAuthorize("hasRole('PROFESSIONAL')")
-    @Operation(summary = "Create or update a draft quotation for a booking (professional only)")
-    public ResponseEntity<QuotationResponse> saveDraft(@AuthenticationPrincipal UserPrincipal principal,
-                                                        @PathVariable Long bookingId,
-                                                        @Valid @RequestBody SaveQuotationRequest request) {
-        return ResponseEntity.ok(quotationService.saveDraft(principal.getId(), bookingId, request));
-    }
-
-    @PostMapping("/send")
-    @PreAuthorize("hasRole('PROFESSIONAL')")
-    @Operation(summary = "Send a draft quotation to the customer (professional only)")
-    public ResponseEntity<QuotationResponse> send(@AuthenticationPrincipal UserPrincipal principal,
-                                                   @PathVariable Long bookingId) {
-        return ResponseEntity.ok(quotationService.send(principal.getId(), bookingId));
-    }
 
     @GetMapping
     @Operation(summary = "Get the quotation for a booking (its customer, its assigned professional, or an admin)")
@@ -55,6 +38,16 @@ public class QuotationController {
             return ResponseEntity.ok(quotationService.getAsAdmin(bookingId));
         }
         return ResponseEntity.ok(quotationService.get(principal.getId(), bookingId));
+    }
+
+    @GetMapping("/pdf")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    @Operation(summary = "The quotation as a PDF (customer only, once it has been sent to them)")
+    public ResponseEntity<byte[]> pdf(@AuthenticationPrincipal UserPrincipal principal, @PathVariable Long bookingId) {
+        return ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"quotation-GRV-" + bookingId + ".pdf\"")
+                .body(quotationService.pdfForCustomer(principal.getId(), bookingId));
     }
 
     @PatchMapping("/accept")
