@@ -50,7 +50,18 @@ public enum AuditAction {
     PROJECT_DETAILS_CHANGED("Changed project details or planned dates"),
     PROJECT_STATUS_CHANGED("Changed a project status"),
     PROJECT_ADVANCE_EXCEPTION("Authorised an exception to the initial payment condition"),
-    PROJECT_TASK_CHANGED("Added, changed or removed a project planning task");
+    PROJECT_TASK_CHANGED("Added, changed or removed a project planning task"),
+    WORKER_CHANGED("Added or changed a worker record"),
+    DAILY_REPORT_REVIEWED("Approved a daily report or asked for a correction"),
+    CUSTOMER_UPDATE_CHANGED("Created, published or withdrew a customer progress update"),
+    PAYMENT_REQUEST_CREATED("Created a payment request"),
+    PAYMENT_REQUEST_CHANGED("Edited, dispatched or cancelled a payment request"),
+    PAYMENT_RECORDED("Recorded a payment received outside the system"),
+    PAYMENT_PROOF_ATTACHED("Attached proof to a payment"),
+    PAYMENT_VERIFIED("Verified a payment"),
+    PAYMENT_REJECTED("Rejected a payment"),
+    PAYMENT_CORRECTED("Withdrew or reversed a payment"),
+    PAYMENT_THRESHOLD_CHANGED("Changed the payment-verification threshold");
 
     private final String label;
 

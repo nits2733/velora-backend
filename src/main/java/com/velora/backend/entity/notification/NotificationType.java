@@ -32,5 +32,21 @@ public enum NotificationType {
     QUOTATION_ACCEPTED_PROJECT_DUE,
     /** To a supervisor: they were made primary or additional supervisor of a project, or removed from one. */
     PROJECT_ASSIGNED,
-    PROJECT_UNASSIGNED
+    PROJECT_UNASSIGNED,
+    /** To reviewers: a supervisor submitted or resubmitted a daily report. */
+    DAILY_REPORT_SUBMITTED,
+    /** To the supervisor: the reviewer asked for a correction to a daily report. */
+    DAILY_REPORT_CORRECTION,
+    /** To the customer: Admin published a progress update for their project. */
+    PROJECT_UPDATE_PUBLISHED,
+    /** To the customer: a payment request was sent. */
+    PAYMENT_REQUESTED,
+    /** To the customer: a payment was confirmed. */
+    PAYMENT_CONFIRMED,
+    /** To the customer: a recorded payment could not be accepted. */
+    PAYMENT_NOT_ACCEPTED,
+    /** To Directors: a payment waits for verification. */
+    PAYMENT_AWAITING_VERIFICATION,
+    /** To the staff member who recorded a payment: the Director decided. */
+    PAYMENT_DECIDED
 }

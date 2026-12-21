@@ -3405,8 +3405,33 @@ Layers: `ProjectController` → `ProjectMapper` → `ProjectService` / `ProjectS
 
 - **Idempotent conversion:** the booking row is locked (`findWithLockById`) before the existence check; `projects.booking_id` and `quotation_id` are unique. A repeat call returns the existing project (200).
 - **Race-free code:** `project_code_counter` is a single row locked `PESSIMISTIC_WRITE`; the year change resets the sequence (pending business decision).
-- **Payment gate:** `AdvancePaymentGate` → `PaymentModuleNotBuiltGate` (always false). Only bypass: Director advance exception (`MANAGE_PAYMENT_TERMS`) stored with reason/by/at. Replace the gate when payments are built.
+- **Payment gate:** `AdvancePaymentGate` → `PaymentLedgerGate` (see section 33). Only bypass: Director advance exception (`MANAGE_PAYMENT_TERMS`) stored with reason/by/at.
 - **Supervisors:** history rows with `ended_at`; partial unique indexes allow one active primary and one active row per person per project. Eligible = STAFF, not suspended, `SUPERVISE_PROJECTS`.
 - **Access:** manage `CREATE_PROJECTS`; see all `VIEW_ALL_PROJECTS`; supervisors only assigned projects, prices hidden.
 - **Delay:** today (Asia/Kolkata) after planned end, or any incomplete task past its deadline.
 - **Customer:** `GET /api/bookings/{id}/project` returns code, planned dates, supervisor name only.
+
+## 32. Workforce, Daily Reports & Customer Updates (Checkpoint 5)
+
+Flow: assigned supervisor files `POST /projects/{id}/daily-reports` (project `IN_PROGRESS`, one per day) → reviewers are notified → `REVIEW_DAILY_REPORTS` holder approves or requests a correction (supervisor edits and resubmits) → approved report is locked → reviewer drafts a **separate** `customer_updates` row (summary, label, chosen photos) → publish → customer reads `GET /bookings/{id}/project/updates`.
+
+Layers: `DailyReportController` / `CustomerProgressController` → `ReportMapper` → `DailyReportService`, `CustomerUpdateService`, `WorkerService` → `repository.report` / `repository.workforce`.
+
+- **Separation:** `CustomerProgressUpdateResponse` has no field for workers, attendance, shortages, issues or staff names, so an internal value cannot leak by mistake; a unit test pins the exact field set.
+- **Accountability:** `submitted_by` (original filer) and `last_edited_by` are the actual staff; reviewer and time are stored. A reviewer cannot review a report they filed or edited. The primary supervisor's accountability for metrics is not computed yet.
+- **Concurrency:** report writes and review take the project row lock; `uq_daily_report_day` backs the one-report-per-day rule.
+- **Video:** refused by the service until verifiable upload exists; never exposed to customers.
+- **Workers:** records only (no login), employee or contractor; deactivated rather than deleted.
+
+## 33. Payments, Proof & Director Verification (Checkpoint 6)
+
+Flow: staff (`RECORD_PAYMENTS`) create a draft `payment_requests` row against the accepted quotation → send (customer notified) → money arrives outside the system → staff record a `payments` row **with proof** (multipart) → threshold decides: unset or above → `PENDING_VERIFICATION` and Directors are notified; at or below → auto-accepted (`verification_required=false`, no decider) → a Director (`VERIFY_PAYMENTS`, never the recorder) verifies or rejects (reason) → only `VERIFIED` counts as paid → settlement (NOT_PAID / PARTIALLY_PAID / SETTLED) is derived, never stored.
+
+Layers: `PaymentController` / `CustomerPaymentController` → `PaymentMapper` → `PaymentRequestService`, `PaymentService`, `PaymentVerificationSettingsService` (shared `PaymentSupport`, `PaymentAccess`, `ProofValidator`, `PaymentNotifier`, pure `PaymentRules`) → `repository.payment`.
+
+- **Concurrency:** every change to one request's money takes `findWithLockById` on the request row, then re-checks the recordable balance (amount − verified − pending). Project-level request creation locks the project row. DB backstops: `uq_payment_live_reference` (partial unique on method + lower(reference) for live payments), CHECKs for four-eyes, reasons, positive amounts.
+- **Append-only:** payments are never edited; they move PENDING → VERIFIED / REJECTED / WITHDRAWN, VERIFIED → REVERSED, each with actor, time and reason. `payment_events` records every step; `admin_audit_log` records the actions.
+- **Proof privacy:** bytes in `payment_proof_content` (separate from metadata so lists never load them), served only by an authenticated endpoint with `nosniff`, `no-store` and a sandbox CSP. Type is judged by magic bytes, not name or declared type. No Cloudinary involved.
+- **Gate:** `PaymentLedgerGate` = sent BOOKING_ADVANCE request with verified payments ≥ its amount. Replaces the old always-false stub.
+- **Customer:** `GET /bookings/{id}/project/payments` maps through a dedicated DTO with no staff, note, reference, proof or reason fields.
+- **Email:** `EmailService.sendNotificationEmail` (Brevo / logging). Sent after commit and never fails the transaction. No SMS or WhatsApp.
