@@ -33,9 +33,9 @@ public enum NotificationType {
     /** To a supervisor: they were made primary or additional supervisor of a project, or removed from one. */
     PROJECT_ASSIGNED,
     PROJECT_UNASSIGNED,
-    /** To reviewers: a supervisor submitted or resubmitted a daily report. */
+    /** Historical: daily reports were removed; kept so existing notification rows still load. */
     DAILY_REPORT_SUBMITTED,
-    /** To the supervisor: the reviewer asked for a correction to a daily report. */
+    /** Historical, as above. */
     DAILY_REPORT_CORRECTION,
     /** To the customer: Admin published a progress update for their project. */
     PROJECT_UPDATE_PUBLISHED,

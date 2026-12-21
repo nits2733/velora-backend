@@ -120,9 +120,9 @@ class StaffServiceTest {
         when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
 
         StaffResponse updated = service.updatePermissions(ADMIN_ID, STAFF_ID,
-                EnumSet.of(Permission.RECORD_PAYMENTS, Permission.MANAGE_WORKFORCE));
+                EnumSet.of(Permission.RECORD_PAYMENTS, Permission.MANAGE_SHOWCASE));
 
-        assertThat(updated.permissions()).containsExactlyInAnyOrder(Permission.RECORD_PAYMENTS, Permission.MANAGE_WORKFORCE);
+        assertThat(updated.permissions()).containsExactlyInAnyOrder(Permission.RECORD_PAYMENTS, Permission.MANAGE_SHOWCASE);
         assertThat(new HashSet<>(target.getPermissions())).doesNotContain(Permission.MANAGE_CUSTOMERS);
     }
 
@@ -144,9 +144,9 @@ class StaffServiceTest {
         when(userRepository.findWithPermissionsById(STAFF_ID)).thenReturn(Optional.of(target));
         when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
 
-        StaffResponse updated = service.updatePermissions(5L, STAFF_ID, EnumSet.of(Permission.MANAGE_MATERIALS));
+        StaffResponse updated = service.updatePermissions(5L, STAFF_ID, EnumSet.of(Permission.MANAGE_SHOWCASE));
 
-        assertThat(updated.permissions()).containsExactly(Permission.MANAGE_MATERIALS);
+        assertThat(updated.permissions()).containsExactly(Permission.MANAGE_SHOWCASE);
     }
 
     @Test
