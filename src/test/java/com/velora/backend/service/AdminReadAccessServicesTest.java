@@ -48,7 +48,7 @@ class AdminReadAccessServicesTest {
     private final Booking booking = Booking.builder().id(10L).customer(customer).professional(professional).build();
 
     private QuotationService quotationService() {
-        return new QuotationService(quotationRepository, bookingRepository, new QuotationMapper(), eventRecorder);
+        return new QuotationService(quotationRepository, bookingRepository, new QuotationMapper(), eventRecorder, org.mockito.Mockito.mock(com.velora.backend.repository.quotation.QuotationEventRepository.class), org.mockito.Mockito.mock(com.velora.backend.repository.user.UserRepository.class), org.mockito.Mockito.mock(com.velora.backend.service.quotation.QuotationPdfService.class), org.mockito.Mockito.mock(com.velora.backend.service.commercial.CommercialSettingsService.class));
     }
 
     private ReviewService reviewService() {

@@ -25,6 +25,8 @@ import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
 import com.velora.backend.exception.InvalidStateTransitionException;
 import com.velora.backend.exception.ResourceNotFoundException;
+import com.velora.backend.entity.professional.ProfessionalApprovalStatus;
+import com.velora.backend.entity.professional.ProfessionalProfile;
 import com.velora.backend.exception.UnauthorizedActionException;
 import com.velora.backend.mapper.portfolio.PortfolioItemMapper;
 import com.velora.backend.repository.booking.BookingRepository;
@@ -61,6 +63,8 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class PortfolioItemService {
+
+    private final com.velora.backend.service.media.ImageUrlPolicy imageUrlPolicy;
 
     /** A booking is "open" until it is completed or cancelled. */
     private static final Set<BookingStatus> OPEN_BOOKING_STATUSES =
@@ -213,7 +217,7 @@ public class PortfolioItemService {
     public PortfolioItemResponse createAsAdmin(Long professionalId, SavePortfolioItemRequest request) {
         User owner = professionalId == null ? null : loadProfessional(professionalId);
         PortfolioItem item = PortfolioItem.builder().professional(owner).build();
-        applyContent(item, request, true);
+        applyContent(item, request, true, true);
         return portfolioItemMapper.toResponse(portfolioItemRepository.save(item), 0, 0);
     }
 
@@ -227,7 +231,15 @@ public class PortfolioItemService {
     public PortfolioItemResponse updateAsAdmin(Long itemId, Long professionalId, SavePortfolioItemRequest request) {
         PortfolioItem item = findItem(itemId);
         item.setProfessional(professionalId == null ? null : loadProfessional(professionalId));
-        return applyUpdate(item, request);
+        return applyUpdate(item, request, true);
+    }
+
+    /** A professional who has not been approved (or was rejected/suspended) cannot author catalogue items. */
+    private static void requireApprovedProfessional(User professional) {
+        ProfessionalProfile profile = professional == null ? null : professional.getProfessionalProfile();
+        if (profile != null && profile.getApprovalStatus() != ProfessionalApprovalStatus.APPROVED) {
+            throw new UnauthorizedActionException("Your professional account is not approved");
+        }
     }
 
     private User loadProfessional(Long professionalId) {
@@ -252,8 +264,9 @@ public class PortfolioItemService {
         User professional = userRepository.findById(professionalId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + professionalId));
 
+        requireApprovedProfessional(professional);
         PortfolioItem item = PortfolioItem.builder().professional(professional).build();
-        applyContent(item, request, true);
+        applyContent(item, request, true, false);
 
         return portfolioItemMapper.toResponse(portfolioItemRepository.save(item), 0, 0);
     }
@@ -266,11 +279,13 @@ public class PortfolioItemService {
     @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public PortfolioItemResponse update(Long professionalId, Long itemId, SavePortfolioItemRequest request) {
-        return applyUpdate(loadOwnItem(professionalId, itemId), request);
+        PortfolioItem own = loadOwnItem(professionalId, itemId);
+        requireApprovedProfessional(own.getProfessional());
+        return applyUpdate(own, request, false);
     }
 
-    private PortfolioItemResponse applyUpdate(PortfolioItem item, SavePortfolioItemRequest request) {
-        applyContent(item, request, false);
+    private PortfolioItemResponse applyUpdate(PortfolioItem item, SavePortfolioItemRequest request, boolean byAdmin) {
+        applyContent(item, request, false, byAdmin);
         return toDetail(portfolioItemRepository.save(item));
     }
 
@@ -282,7 +297,9 @@ public class PortfolioItemService {
     @CacheEvict(value = {"portfolioSearch", "exploreDesigns", "exploreStyles"}, allEntries = true)
     @Transactional
     public void delete(Long professionalId, Long itemId) {
-        removeItem(loadOwnItem(professionalId, itemId));
+        PortfolioItem own = loadOwnItem(professionalId, itemId);
+        requireApprovedProfessional(own.getProfessional());
+        removeItem(own);
     }
 
     private void removeItem(PortfolioItem item) {
@@ -343,7 +360,7 @@ public class PortfolioItemService {
 
     // --- saving ------------------------------------------------------------------------------------
 
-    private void applyContent(PortfolioItem item, SavePortfolioItemRequest request, boolean creating) {
+    private void applyContent(PortfolioItem item, SavePortfolioItemRequest request, boolean creating, boolean byAdmin) {
         if (request.budgetMin() != null && request.budgetMax() != null
                 && request.budgetMin().compareTo(request.budgetMax()) > 0) {
             throw new IllegalArgumentException("budgetMin cannot be greater than budgetMax");
@@ -352,17 +369,26 @@ public class PortfolioItemService {
         item.setTitle(request.title());
         item.setDescription(request.description());
         item.setCategory(loadCategory(request.categoryId()));
-        if (request.status() != null) {
-            item.setStatus(request.status());
+        if (byAdmin) {
+            if (request.status() != null) {
+                item.setStatus(request.status());
+            } else if (creating) {
+                item.setStatus(PortfolioStatus.ACTIVE);
+            }
+            item.setDisplayOrder(request.displayOrder());
+            item.setBadge(Text.trimToNull(request.badge()));
         } else if (creating) {
-            item.setStatus(PortfolioStatus.ACTIVE);
+            // What the public Explore shows is curated by Velora: a professional's item starts as a DRAFT and only an
+            // admin publishes it (PATCH /portfolio/{id}/status). Status, display order and badge in the request are
+            // ignored for a professional; on update the existing values are kept.
+            item.setStatus(PortfolioStatus.DRAFT);
         }
-
-        item.setDisplayOrder(request.displayOrder());
-        item.setBadge(Text.trimToNull(request.badge()));
         item.setCoverAspectRatio(request.coverAspectRatio());
 
         List<ImageRef> images = imagesFrom(request);
+        if (!byAdmin) {
+            images.forEach(image -> imageUrlPolicy.requireOwnImage(image.url(), "images"));
+        }
         String previousCover = item.getCoverImageUrl();
         Set<String> released = publicIdsOf(item);
         item.getImages().clear();

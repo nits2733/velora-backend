@@ -190,6 +190,26 @@ public class BookingEventRecorder {
         record(booking, TimelineEventType.QUOTATION_ACCEPTED, booking.getStatus(), booking.getStatus(), "Quotation accepted");
         notifyProfessional(booking, NotificationType.QUOTATION_ACCEPTED, "Quotation accepted",
                 "The customer accepted your quotation.");
+        notifyProjectCreators(booking);
+    }
+
+    /**
+     * The accepted quotation is the basis of a project, and Admin owns project creation: tell everyone who may create
+     * one. Nothing is created automatically (payment and supervisor assignment are separate, deliberate steps).
+     */
+    private void notifyProjectCreators(Booking booking) {
+        java.util.List<User> recipients = new java.util.ArrayList<>(userRepository.findByRole(Role.ADMIN));
+        for (User staff : userRepository.findByRole(Role.STAFF)) {
+            org.hibernate.Hibernate.initialize(staff.getPermissions());
+            if (staff.getAccountStatus() != com.velora.backend.entity.user.AccountStatus.SUSPENDED
+                    && com.velora.backend.security.UserPrincipal.fromEntity(staff).hasPermission(com.velora.backend.entity.user.Permission.CREATE_PROJECTS)) {
+                recipients.add(staff);
+            }
+        }
+        for (User u : recipients) {
+            notificationService.create(u, NotificationType.QUOTATION_ACCEPTED_PROJECT_DUE, "Quotation accepted: create the project",
+                    booking.getCustomer().getFullName() + " accepted the quotation for request #" + booking.getId() + ".", booking.getId());
+        }
     }
 
     @Transactional

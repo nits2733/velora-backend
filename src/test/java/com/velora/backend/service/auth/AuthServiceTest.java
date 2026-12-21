@@ -53,6 +53,9 @@ class AuthServiceTest {
     @Mock
     private NotificationService notificationService;
 
+    @Mock
+    private com.velora.backend.service.common.RateLimiterService rateLimiterService;
+
     private AuthService authService;
 
     @BeforeEach
@@ -65,7 +68,7 @@ class AuthServiceTest {
 
         authService = new AuthService(userRepository, professionalProfileRepository,
                 new BCryptPasswordEncoder(), jwtService, authenticationManager, refreshTokenService, otpService,
-                googleTokenVerifier, notificationService);
+                googleTokenVerifier, notificationService, rateLimiterService);
     }
 
     private static GoogleIdToken.Payload googlePayload(String subject, String email) {

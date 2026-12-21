@@ -13,6 +13,17 @@ import java.util.Optional;
 public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
 
+    /** Same as {@link #findByEmail} but with the staff permissions loaded - what authorisation needs. */
+    @EntityGraph(attributePaths = "permissions")
+    Optional<User> findWithPermissionsByEmail(String email);
+
+    @EntityGraph(attributePaths = "permissions")
+    Optional<User> findWithPermissionsById(Long id);
+
+    /** Internal accounts for the staff screen. Permissions are batch-loaded lazily (see {@code User#permissions}). */
+    org.springframework.data.domain.Page<User> findByRoleIn(Collection<Role> roles,
+                                                            org.springframework.data.domain.Pageable pageable);
+
     boolean existsByEmail(String email);
 
     Optional<User> findByGoogleId(String googleId);

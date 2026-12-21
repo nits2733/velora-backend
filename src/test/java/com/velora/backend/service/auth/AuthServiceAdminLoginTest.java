@@ -39,6 +39,7 @@ class AuthServiceAdminLoginTest {
     @Mock private OtpService otpService;
     @Mock private GoogleTokenVerifier googleTokenVerifier;
     @Mock private NotificationService notificationService;
+    @Mock private com.velora.backend.service.common.RateLimiterService rateLimiterService;
     @InjectMocks private AuthService authService;
 
     private User user(Role role) {
@@ -85,5 +86,17 @@ class AuthServiceAdminLoginTest {
                 .isInstanceOf(BadCredentialsException.class);
 
         verifyNoInteractions(userRepository, otpService);
+    }
+
+    @Test
+    void aSuspendedStaffAccountGetsNoLoginOtp() {
+        User suspended = user(Role.STAFF);
+        suspended.setAccountStatus(com.velora.backend.entity.user.AccountStatus.SUSPENDED);
+        when(userRepository.findByEmail("admin@velora.com")).thenReturn(Optional.of(suspended));
+
+        assertThatThrownBy(() -> authService.adminLogin(new LoginRequest("admin@velora.com", "Staff@12345")))
+                .isInstanceOf(com.velora.backend.exception.AuthenticationFailedException.class);
+
+        verifyNoInteractions(otpService);
     }
 }

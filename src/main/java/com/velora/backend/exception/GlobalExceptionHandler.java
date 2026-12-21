@@ -84,14 +84,31 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), req, null);
     }
 
-    @ExceptionHandler(VisionUnavailableException.class)
-    public ResponseEntity<ApiErrorResponse> handleVisionUnavailable(VisionUnavailableException ex, HttpServletRequest req) {
-        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), req, null);
-    }
-
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ApiErrorResponse> handleIllegalState(IllegalStateException ex, HttpServletRequest req) {
-        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), req, null);
+        // The message can name config keys or provider internals: log it, do not echo it.
+        log.warn("Service unavailable at {}: {}", req.getRequestURI(), ex.getMessage());
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "This service is temporarily unavailable", req, null);
+    }
+
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleNoResource(HttpServletRequest req) {
+        return build(HttpStatus.NOT_FOUND, "Not found", req, null);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleMethodNotAllowed(HttpServletRequest req) {
+        return build(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed", req, null);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnsupportedMediaType(HttpServletRequest req) {
+        return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type", req, null);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotAcceptableException.class)
+    public ResponseEntity<ApiErrorResponse> handleNotAcceptable(HttpServletRequest req) {
+        return build(HttpStatus.NOT_ACCEPTABLE, "Not acceptable", req, null);
     }
 
     /**
@@ -161,7 +178,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(RateLimitExceededException.class)
     public ResponseEntity<ApiErrorResponse> handleRateLimitExceeded(RateLimitExceededException ex, HttpServletRequest req) {
-        return build(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), req, null);
+        ResponseEntity<ApiErrorResponse> response = build(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), req, null);
+        if (ex.getRetryAfterSeconds() <= 0) {
+            return response;
+        }
+        return ResponseEntity.status(response.getStatusCode())
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(response.getBody());
+
     }
 
     @ExceptionHandler(MediaUploadException.class)

@@ -15,8 +15,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-public interface QuotationRepository extends JpaRepository<Quotation, Long> {
+public interface QuotationRepository extends JpaRepository<Quotation, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Quotation> {
     Optional<Quotation> findByBookingId(Long bookingId);
+
+    /** Quotations waiting for a Director decision, oldest request first. */
+    @EntityGraph(attributePaths = {"booking", "booking.customer", "booking.category", "approvalRequestedBy", "preparedBy"})
+    List<Quotation> findByApprovalStatusOrderByApprovalRequestedAtAsc(com.velora.backend.entity.quotation.ApprovalStatus status);
 
     /** Quotations for a whole page of bookings in one query. */
     List<Quotation> findByBookingIdIn(Collection<Long> bookingIds);

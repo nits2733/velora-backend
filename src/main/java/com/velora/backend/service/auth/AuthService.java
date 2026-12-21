@@ -20,12 +20,19 @@ import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
 import com.velora.backend.exception.AuthenticationFailedException;
 import com.velora.backend.exception.DuplicateResourceException;
+import com.velora.backend.exception.InvalidOtpException;
+import com.velora.backend.exception.MaxOtpAttemptsException;
+import com.velora.backend.exception.OtpExpiredException;
+import com.velora.backend.exception.ResendCooldownException;
+
 import com.velora.backend.exception.UserNotFoundException;
 import com.velora.backend.repository.professional.ProfessionalProfileRepository;
 import com.velora.backend.repository.user.UserRepository;
 import com.velora.backend.security.JwtService;
 import com.velora.backend.security.UserPrincipal;
+import com.velora.backend.service.common.RateLimiterService;
 import com.velora.backend.service.notification.NotificationService;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -49,6 +56,8 @@ public class AuthService {
     private final OtpService otpService;
     private final GoogleTokenVerifier googleTokenVerifier;
     private final NotificationService notificationService;
+    private final RateLimiterService rateLimiterService;
+
 
     /**
      * Creates the account but withholds tokens until the email is verified via OTP -
@@ -57,8 +66,8 @@ public class AuthService {
      */
     @Transactional
     public OtpResponse register(RegisterRequest request) {
-        if (request.role() == Role.ADMIN) {
-            throw new IllegalArgumentException("Cannot self-register as an admin account");
+        if (request.role() == Role.ADMIN || request.role() == Role.STAFF) {
+            throw new IllegalArgumentException("Cannot self-register as an admin or staff account");
         }
 
         String normalizedEmail = request.email().trim().toLowerCase();
@@ -99,7 +108,7 @@ public class AuthService {
     /**
      * Verifies the registration OTP, activates the account and issues its first session.
      */
-    @Transactional
+    @Transactional(noRollbackFor = {InvalidOtpException.class, OtpExpiredException.class, MaxOtpAttemptsException.class})
     public AuthResponse verifyEmail(VerifyOtpRequest request) {
         String normalizedEmail = request.email().trim().toLowerCase();
 
@@ -121,7 +130,14 @@ public class AuthService {
 
         userRepository.findByEmail(normalizedEmail)
                 .filter(user -> !user.isEmailVerified())
-                .ifPresent(user -> otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.EMAIL_VERIFY));
+                .ifPresent(user -> {
+                    try {
+                        otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.EMAIL_VERIFY);
+                    } catch (ResendCooldownException stillCoolingDown) {
+                        // A code was sent moments ago. Answer exactly as for an unknown address: a 429 here
+                        // would tell the caller this email is registered and unverified.
+                    }
+                });
     }
 
     /**
@@ -142,6 +158,7 @@ public class AuthService {
         }
         requireNotSuspended(user);
 
+        rateLimiterService.checkLoginOtpIssue(normalizedEmail);
         otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.LOGIN);
         return new OtpResponse("OTP sent to your email", true);
     }
@@ -172,10 +189,13 @@ public class AuthService {
         User user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new UserNotFoundException("Invalid email or password"));
 
-        if (user.getRole() != Role.ADMIN) {
+        if (user.getRole() != Role.ADMIN && user.getRole() != Role.STAFF) {
             throw new BadCredentialsException("Invalid email or password");
         }
+        // Same as the customer login: no code is emailed to a suspended account.
+        requireNotSuspended(user);
 
+        rateLimiterService.checkLoginOtpIssue(normalizedEmail);
         otpService.generateAndSendOtp(normalizedEmail, OtpPurpose.LOGIN);
         return new OtpResponse("OTP sent to your email", true);
     }
@@ -183,7 +203,7 @@ public class AuthService {
     /**
      * Verifies login OTP and issues access token + refresh token session.
      */
-    @Transactional
+    @Transactional(noRollbackFor = {InvalidOtpException.class, OtpExpiredException.class, MaxOtpAttemptsException.class})
     public AuthResponse verifyLoginOtp(VerifyOtpRequest request) {
         String normalizedEmail = request.email().trim().toLowerCase();
 
@@ -215,6 +235,15 @@ public class AuthService {
         }
 
         if (user.getGoogleId() == null) {
+            if (!user.isEmailVerified()) {
+                // A password-registered account whose e-mail was never verified may have been created by someone
+                // else (pre-registration). Google has now proven who owns the address, so drop the old password
+                // and any sessions it opened.
+                user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+                user.setPasswordChangedAt(java.time.Instant.now());
+                user.setEmailVerified(true);
+                refreshTokenService.revokeAllForUser(user.getId());
+            }
             user.setGoogleId(payload.getSubject());
             userRepository.save(user);
         }

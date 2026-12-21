@@ -26,7 +26,7 @@ public class CloudinaryMediaService implements MediaUploadService {
         validateFile(file);
         byte[] data;
         try {
-            data = file.getBytes();
+            data = ImageMetadataStripper.strip(file.getBytes());
         } catch (IOException e) {
             log.error("Failed to read file bytes for upload: {}", e.getMessage());
             throw new MediaUploadException("Failed to read uploaded file", e);

@@ -59,6 +59,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 if (userDetails instanceof UserPrincipal principal && principal.isSuspended()) {
                     // A suspended account stops working at once, without waiting for its token to expire.
                     logger.warn("Rejected a token for a suspended account: " + email);
+                } else if (userDetails instanceof UserPrincipal changed
+                        && jwtService.isIssuedBefore(token, changed.getPasswordChangedAt())) {
+                    // Password changed or reset after this token was issued: it stops working now, not at expiry.
+                    logger.warn("Rejected a token issued before the last password change: " + email);
                 } else if (jwtService.isTokenValid(token, userDetails.getUsername())) {
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails, null, userDetails.getAuthorities());

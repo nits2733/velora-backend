@@ -167,7 +167,7 @@ public class AdminQuotationService {
         }
 
         Booking booking = quotation.getBooking();
-        String from = booking.getProfessional() != null ? booking.getProfessional().getFullName() : "Your professional";
+        String from = "Grihvasu";
         // Same notification type as the original "quotation received", so the customer app already knows how to show it.
         notificationService.create(booking.getCustomer(), NotificationType.QUOTATION_SENT,
                 "Reminder: your quotation is waiting",

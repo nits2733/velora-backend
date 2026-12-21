@@ -45,7 +45,7 @@ class AdminReadAccessWebTest {
     void anAdminReadsTheQuotationThroughTheAdminPath() throws Exception {
         when(quotationService.getAsAdmin(10L)).thenReturn(new QuotationResponse(
                 70L, 10L, QuotationStatus.SENT, null, new BigDecimal("2000"), List.of(),
-                Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T10:00:00Z"), null, null));
+                Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T10:00:00Z"), null, null, null, 1, null));
 
         mockMvc.perform(get("/api/bookings/10/quotation").with(as(1L, Role.ADMIN)))
                 .andExpect(status().isOk())
@@ -58,7 +58,7 @@ class AdminReadAccessWebTest {
     void aCustomerStillReadsItThroughTheParticipantPath() throws Exception {
         when(quotationService.get(7L, 10L)).thenReturn(new QuotationResponse(
                 70L, 10L, QuotationStatus.SENT, null, new BigDecimal("2000"), List.of(),
-                Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T10:00:00Z"), null, null));
+                Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T10:00:00Z"), null, null, null, 1, null));
 
         mockMvc.perform(get("/api/bookings/10/quotation").with(as(7L, Role.CUSTOMER)))
                 .andExpect(status().isOk());

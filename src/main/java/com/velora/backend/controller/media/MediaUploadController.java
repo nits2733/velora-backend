@@ -36,6 +36,7 @@ public class MediaUploadController {
     private final RateLimiterService rateLimiterService;
     private final MediaFolderPolicy mediaFolderPolicy;
     private final CloudinaryCleanupService cleanupService;
+    private final com.velora.backend.security.ClientIpResolver clientIpResolver;
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("isAuthenticated()")
@@ -48,7 +49,7 @@ public class MediaUploadController {
             HttpServletRequest request
     ) {
         String authorizedFolder = mediaFolderPolicy.authorize(folder, principal.getRole());
-        String identifier = principal != null ? "user:" + principal.getId() : "ip:" + extractClientIp(request);
+        String identifier = principal != null ? "user:" + principal.getId() : "ip:" + clientIpResolver.resolve(request);
         rateLimiterService.checkMediaUploadRateLimit(identifier);
 
         MediaUploadResponse response = mediaUploadService.uploadImage(file, authorizedFolder);
@@ -65,12 +66,5 @@ public class MediaUploadController {
     public ResponseEntity<MediaCleanupStatusResponse> cleanupStatus() {
         return ResponseEntity.ok(cleanupService.status());
     }
-
-    private String extractClientIp(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
-    }
 }
+

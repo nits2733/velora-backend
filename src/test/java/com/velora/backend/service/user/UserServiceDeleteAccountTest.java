@@ -16,7 +16,6 @@ import com.velora.backend.repository.notification.DeviceTokenRepository;
 import com.velora.backend.repository.notification.NotificationRepository;
 import com.velora.backend.repository.professional.ProfessionalProfileRepository;
 import com.velora.backend.repository.user.UserRepository;
-import com.velora.backend.repository.vision.VisionJobRepository;
 import com.velora.backend.service.auth.RefreshTokenService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,7 +47,6 @@ class UserServiceDeleteAccountTest {
     @Mock private DeviceTokenRepository deviceTokenRepository;
     @Mock private NotificationRepository notificationRepository;
     @Mock private MoodboardItemRepository moodboardItemRepository;
-    @Mock private VisionJobRepository visionJobRepository;
     @Mock private OtpRepository otpRepository;
     @InjectMocks private UserService service;
 
@@ -80,7 +78,6 @@ class UserServiceDeleteAccountTest {
         verify(deviceTokenRepository).deleteByUserId(7L);
         verify(notificationRepository).deleteByRecipientId(7L);
         verify(moodboardItemRepository).deleteByUserId(7L);
-        verify(visionJobRepository).deleteByUserId(7L);
         verify(otpRepository).deleteByEmail("real@person.com");
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);

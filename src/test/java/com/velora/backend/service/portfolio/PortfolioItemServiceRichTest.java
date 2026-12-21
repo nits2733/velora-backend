@@ -62,7 +62,7 @@ class PortfolioItemServiceRichTest {
 
     @BeforeEach
     void setUp() {
-        service = new PortfolioItemService(portfolioItemRepository, new PortfolioItemMapper(), userRepository,
+        service = new PortfolioItemService(org.mockito.Mockito.mock(com.velora.backend.service.media.ImageUrlPolicy.class), portfolioItemRepository, new PortfolioItemMapper(), userRepository,
                 categoryRepository, bookingRepository, com.velora.backend.service.media.MediaTestSupport.resolver(), org.mockito.Mockito.mock(com.velora.backend.service.media.CloudinaryCleanupService.class));
         lenient().when(userRepository.findById(3L)).thenReturn(Optional.of(owner));
         lenient().when(categoryRepository.findById(8L)).thenReturn(Optional.of(kitchen));
@@ -105,7 +105,7 @@ class PortfolioItemServiceRichTest {
 
     @Test
     void aFullItemKeepsItsGalleryOrderTagsAndProjectFacts() {
-        PortfolioItemResponse response = service.create(3L, full());
+        PortfolioItemResponse response = service.createAsAdmin(null, full());
 
         PortfolioItem item = savedItem();
         assertThat(item.getImages()).extracting(PortfolioItemImage::getImageUrl).containsExactly("https://img/1.jpg", "https://img/2.jpg");
@@ -128,7 +128,7 @@ class PortfolioItemServiceRichTest {
 
     @Test
     void theCustomerFacingFieldsAreSavedAndClearedByAReplacement() {
-        service.create(3L, new SavePortfolioItemRequest("Curated", null, 8L, null, null, null, PortfolioStatus.ACTIVE,
+        service.createAsAdmin(null, new SavePortfolioItemRequest("Curated", null, 8L, null, null, null, PortfolioStatus.ACTIVE,
                 List.of("https://img/1.jpg"), List.of("Japandi"), null, null, null, null, null, null,
                 2, "  Spa Ensuite  ", new BigDecimal("1.333")));
         PortfolioItem item = savedItem();
@@ -147,7 +147,7 @@ class PortfolioItemServiceRichTest {
 
     @Test
     void aClientThatOnlyKnowsTheOldFieldsStillWorks() {
-        service.create(3L, new SavePortfolioItemRequest("Old style", "d", 8L, "  https://img/cover.jpg ", " Japandi ",
+        service.createAsAdmin(null, new SavePortfolioItemRequest("Old style", "d", 8L, "  https://img/cover.jpg ", " Japandi ",
                 new BigDecimal("1000")));
 
         PortfolioItem item = savedItem();
@@ -375,5 +375,47 @@ class PortfolioItemServiceRichTest {
         assertThat(detail.professionalName()).isEqualTo("Owner Pro");
         verify(bookingRepository).referenceCountsForPortfolioItems(List.of(40L),
                 java.util.Set.of(BookingStatus.PENDING_ASSIGNMENT, BookingStatus.PENDING, BookingStatus.CONFIRMED));
+    }
+
+    // --- professional-authored items stay under Velora's curation ----------------------------------
+
+    @Test
+    void aProfessionalsNewItemStartsAsADraftWhateverTheyAskFor() {
+        service.create(3L, new SavePortfolioItemRequest("Mine", null, 8L, null, null, null, PortfolioStatus.ACTIVE,
+                null, null, null, null, null, null, null, null, 1, "Velora Verified", null));
+
+        PortfolioItem item = savedItem();
+        assertThat(item.getStatus()).as("only an admin publishes").isEqualTo(PortfolioStatus.DRAFT);
+        assertThat(item.getBadge()).as("badge is admin-controlled").isNull();
+        assertThat(item.getDisplayOrder()).as("display order is admin-controlled").isNull();
+    }
+
+    @Test
+    void aProfessionalCannotPublishOrBadgeAnExistingItemByUpdatingIt() {
+        PortfolioItem existing = PortfolioItem.builder().id(60L).professional(owner).status(PortfolioStatus.DRAFT)
+                .badge("Admin badge").displayOrder(4).build();
+        when(portfolioItemRepository.findById(60L)).thenReturn(Optional.of(existing));
+
+        service.update(3L, 60L, new SavePortfolioItemRequest("Mine", null, 8L, null, null, null, PortfolioStatus.ACTIVE,
+                null, null, null, null, null, null, null, null, 9, "Fake badge", null));
+
+        assertThat(existing.getStatus()).isEqualTo(PortfolioStatus.DRAFT);
+        assertThat(existing.getBadge()).isEqualTo("Admin badge");
+        assertThat(existing.getDisplayOrder()).isEqualTo(4);
+    }
+
+    @Test
+    void aProfessionalWhoIsNotApprovedCannotAuthorItems() {
+        for (com.velora.backend.entity.professional.ProfessionalApprovalStatus status : new com.velora.backend.entity.professional.ProfessionalApprovalStatus[]{
+                com.velora.backend.entity.professional.ProfessionalApprovalStatus.PENDING,
+                com.velora.backend.entity.professional.ProfessionalApprovalStatus.REJECTED,
+                com.velora.backend.entity.professional.ProfessionalApprovalStatus.SUSPENDED}) {
+            owner.setProfessionalProfile(com.velora.backend.entity.professional.ProfessionalProfile.builder()
+                    .approvalStatus(status).build());
+
+            assertThatThrownBy(() -> service.create(3L, new SavePortfolioItemRequest("X", null, 8L, null, null, null)))
+                    .as(status.name()).isInstanceOf(com.velora.backend.exception.UnauthorizedActionException.class);
+        }
+        owner.setProfessionalProfile(null);
     }
 }

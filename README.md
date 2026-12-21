@@ -56,7 +56,7 @@ call at Velora's current scale.
 |---|---|---|
 | Customer app | `velora-frontend` | `CUSTOMER` |
 | Professional app | [`velora-professional-app`](https://github.com/nits2733/velora-professional-app) | `PROFESSIONAL` |
-| Admin dashboard | [`velora-admin-dashboard`](https://github.com/nits2733/velora-admin-dashboard) | `ADMIN` |
+| Admin dashboard | [`velora-admin-dashboard`](https://github.com/nits2733/velora-admin-dashboard) | `ADMIN`, `STAFF` |
 
 ## 🧰 Tech Stack
 
@@ -96,6 +96,7 @@ At minimum set:
 | `DB_URL` | e.g. `jdbc:postgresql://<your-neon-host>/<dbname>?sslmode=require` |
 | `DB_USERNAME` / `DB_PASSWORD` | From your Postgres provider |
 | `JWT_SECRET` | 32+ bytes; generate with `openssl rand -base64 48` |
+| `SWAGGER_ENABLED` | `true` to serve Swagger UI / OpenAPI JSON (default off; the `local` profile turns it on) |
 | `BREVO_EMAIL` | Your Brevo (Sendinblue) account email |
 | `BREVO_SMTP_KEY` | SMTP key generated from Brevo Dashboard (Settings → SMTP & API) |
 | `CLOUDINARY_URL` | Cloudinary asset management connection string |
@@ -209,7 +210,7 @@ queries and migrations are unexercised, so verify against your Neon instance wit
 | 🔐 Auth | Register (customer/professional only), login, JWT issuance, password hashing (BCrypt) |
 | 👤 User | Get/update own profile — customer, or professional (bio/specialization/city/availability/rating) |
 | 🧑‍🔧 Professional (admin only) | Directory search, single-profile lookup by id, reviews — used by admin for assignment, never customer-facing |
-| 🖼️ Portfolio | Categories (public); work-sample catalog search/detail (admin only, for assignment context); upload/edit/delete (professional, own items only) |
+| 🖼️ Portfolio | Categories (public); work-sample catalog search/detail (admin only, for assignment context); upload/edit/delete (professional, own items only, approved professionals only; always saved as DRAFT - only an admin publishes, sets badge or display order) |
 | 📅 Booking | Book a Full Home Services project or an Individual Service request — always starts awaiting Velora assignment, the customer never names a professional |
 | 🎯 Professional Matching | Admin-only: rank candidate professionals for an assignment-requested booking |
 | 💰 Quotation | Post-consultation itemized estimate: draft → send → customer accepts/rejects |
@@ -223,7 +224,7 @@ Project execution/scheduling, milestones, payments (Razorpay), Cloudinary image 
 a file), Google Maps, refresh tokens, OTP, password reset, and a real
 professional-availability calendar (today it's a simple self-toggled flag). Customer
 browsing/searching/selecting a professional is intentionally **not** a feature — see
-[Design Notes](#-design-notes--extensibility). Vision Studio has no payments or credits.
+[Design Notes](#-design-notes--extensibility).
 </details>
 
 ## 🏗️ Architecture
@@ -265,6 +266,44 @@ work, so a painter's or plumber's item simply has no row there. See
 
 All endpoints are prefixed `/api`. Protected endpoints require
 `Authorization: Bearer <token>`.
+
+<details>
+<summary><b>🧑‍💼 Staff accounts &amp; permissions</b></summary>
+
+One `STAFF` account type; what each person may do comes from granted permissions (`Permission` enum, 25 duties). The legacy `ADMIN` role implicitly holds every non-director permission plus `GRANT_DIRECTOR_PERMISSIONS`, which is how the first Director grants the director-level ones (`VERIFY_PAYMENTS`, `APPROVE_COMMERCIAL_EXCEPTIONS`, `MANAGE_COMMERCIAL_LIMITS`, `MANAGE_PAYMENT_TERMS`, `RECEIVE_ESCALATIONS`). Nobody edits their own permissions or status. A staff member signs in at `/auth/admin/login` and sets their own password through "forgot password".
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/admin/staff/me/access` | ADMIN / STAFF | Your role and effective permissions |
+| GET | `/admin/staff/permissions` | `MANAGE_STAFF` | Permission catalogue (grouped, director-level marked) |
+| GET | `/admin/staff?page=&size=` | `MANAGE_STAFF` | Staff and the legacy admin, with effective permissions |
+| POST | `/admin/staff` | `MANAGE_STAFF` | Create a staff account (no password) |
+| PUT | `/admin/staff/{id}/permissions` | `MANAGE_STAFF` | Replace permissions; director-level needs `GRANT_DIRECTOR_PERMISSIONS` |
+| PUT | `/admin/staff/{id}/status` | `MANAGE_STAFF` | Suspend (revokes refresh tokens) or reinstate |
+
+</details>
+
+<details>
+<summary><b>📅 Site visits</b></summary>
+
+Internal record; the customer sees only date, time, visitor name and status. One live (`SCHEDULED`) visit per request. Video upload is not built yet (photos only).
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/site-visits/visitors` | `SCHEDULE_SITE_VISITS` | Active supervisors / technical staff who can be assigned |
+| GET | `/site-visits/enquiries/{bookingId}` | `SCHEDULE_SITE_VISITS` | Customer, category and address of a request |
+| POST | `/site-visits` | `SCHEDULE_SITE_VISITS` | Schedule a visit and assign the visitor (notifies customer and visitor) |
+| GET | `/site-visits?status=&visitorId=&page=&size=` | ADMIN / STAFF | Schedulers see all; anyone else only their own |
+| GET | `/site-visits/{id}` | visitor or scheduler | Full internal record |
+| PUT | `/site-visits/{id}/schedule` | `SCHEDULE_SITE_VISITS` | Reschedule / change visitor |
+| POST | `/site-visits/{id}/cancel` | `SCHEDULE_SITE_VISITS` | Cancel; the reason stays internal |
+| PUT | `/site-visits/{id}/record` | visitor or scheduler | Customer requirements, inspection report, technical handoff |
+| POST / DELETE | `/site-visits/{id}/measurements[/{mid}]` | visitor or scheduler | Add / remove a measured area |
+| POST / DELETE | `/site-visits/{id}/media[/{mid}]` | visitor or scheduler | Attach / remove an uploaded photo (`/media/upload`, folder `site-visits`) |
+| POST | `/site-visits/{id}/complete` | visitor or scheduler | Complete (needs the inspection report); locks the record |
+| GET | `/bookings/{bookingId}/site-visits` | CUSTOMER (owner) | Date, time, visitor name, status |
+
+</details>
 
 <details open>
 <summary><b>🔐 Auth &amp; sessions</b></summary>
@@ -315,6 +354,7 @@ only if that fails too.
 | GET | `/admin/reviews/summary?from=&to=&zone=` | ADMIN | `{total, average?, distribution[5→1], lowRatingCount, positive{days:30,…,percent?}, monthOverMonth{this/previous average+count, change?}}` — see `docs/ADMIN_REVIEWS_API.md` |
 | GET | `/admin/settings/preferences` | ADMIN | `{criticalSlaAlerts, newProfessionalOnboarding}` — the signed-in admin's two alert toggles (both default on). Details in `docs/ADMIN_SETTINGS_API.md` |
 | PUT | `/admin/settings/preferences` | ADMIN | Same body, any field optional. `criticalSlaAlerts=false` silences the "urgent request overdue" alert; `newProfessionalOnboarding=false` silences the professional sign-up alert (this admin only) |
+| GET | `/admin/system/client-ip` | ADMIN | Diagnostic: client IP the rate limiter resolves for this request, peer address, configured `CLIENT_IP_*`, and raw forwarding headers. Used to verify proxy settings on Render. See `docs/AUTH_ABUSE_PROTECTION.md` |
 | GET | `/admin/system/status` | ADMIN | Live `{checkedAt, overall, components[api, database, storage, notifications]}`, each `{status UP/WARNING/DOWN/UNKNOWN, latencyMs?, detail, since?}`. No uptime percentage — nothing records history |
 | GET | `/admin/audit-log?action=&actorId=&from=&to=&zone=&page=&size=` | ADMIN | Paged admin actions, newest first: `{id, actorId?, actorName, action, actionLabel, summary, targetType?, targetId?, createdAt}`. History starts at deploy; only instrumented actions appear |
 | GET | `/admin/audit-log/actions` | ADMIN | `[{code, label}]` for the filter dropdown |
@@ -365,6 +405,7 @@ candidates while assigning a booking.
 | POST | `/categories/{id}/reassign` | ADMIN | `{targetCategoryId, deleteSource?}` → `{sourceCategoryId, targetCategoryId, movedPortfolioItems, sourceDeleted}`. Moves every portfolio item into the target in one transaction; with `deleteSource` the emptied category is deleted too. 400 same target / different service group, 404 unknown, 409 hidden target or deletion blocked by subcategories/bookings (nothing moves) |
 | GET | `/media/cleanup/status` | ADMIN | Cloudinary lifecycle counters `{unattachedUploads, pendingCleanupTasks, failedCleanupTasks}` |
 | — | `POST/PUT /portfolio` optional `hotspots[]` / `materialDetails[]` | ADMIN, PROFESSIONAL | Pins on the cover and the material inspector; omitted = kept, `[]` = cleared, a changed cover drops unsent pins. Returned by `GET /explore/designs/{id}`; see `docs/CATALOGUE_API_HANDOFF.md` |
+| — | Input rules (security hardening) | all | Money/quantity fields accept at most 10 integer + 2 fraction digits (quantity/area 8+2); a quotation line with both `quantity` and `unitPrice` must have `amount` = their product (2 dp); at most 50 quotation lines and 10 `inspirationImageUrls`. Customer/professional-supplied image URLs (avatar, inspiration, professional portfolio images) must be images uploaded through the app (Cloudinary cloud path or configured local base URL). `POST /uploads` now shares the 20/h limiter and validator of `POST /media/upload`; JPEG/PNG metadata (EXIF/GPS) is stripped on upload |
 | PATCH | `/portfolio/{id}/status` | ADMIN | `{status: ACTIVE\|DRAFT}` — publish / unpublish without resending the item |
 | POST | `/media/upload` | any signed-in (folders `portfolio`, `categories` ADMIN only) | multipart `file` (+ `folder`); JPEG/PNG/WebP ≤ 10 MB, content sniffed; returns `secureUrl`/`secure_url` and `publicId`/`public_id`. Preferred upload API; `POST /uploads` is deprecated (see `docs/CATALOGUE_API_HANDOFF.md`) |
 | GET | `/portfolio?category=&search=&style=&professionalId=&status=&page=&size=&sortBy=&direction=` | ADMIN | Paged card grid, one rich row per item: `id, title, categoryName, categoryId, coverImageUrl, priceEstimate?, styleTag?, status, styleTags[], images[], professionalId/Name, bookingRefCount, activeBookingRefCount, createdAt, updatedAt` (the first six fields are the old summary's, unchanged). `style` may be repeated and matches an item carrying ANY of the labels (ignoring case); `search` matches title, description, a style label, or a reference like `PRT-108` / a bare id; `status` is ACTIVE or DRAFT. `sortBy`: createdAt (default), updatedAt, title, priceEstimate, or `mostReferenced` (by booking-reference count, ties newest first) |
@@ -400,11 +441,65 @@ candidates while assigning a booking.
 
 | Method | Path | Role | Description |
 |---|---|---|---|
-| PUT | `/bookings/{bookingId}/quotation` | PROFESSIONAL (assigned) | Create/replace a draft quotation |
-| POST | `/bookings/{bookingId}/quotation/send` | PROFESSIONAL (assigned) | Send the draft to the customer |
+| — | ~~`PUT /bookings/{id}/quotation`, `POST .../send`~~ | — | **Retired.** Professionals no longer author or send quotations; the Admin owns the final quotation (`/commercial/*` below) |
+| GET | `/bookings/{bookingId}/quotation/pdf` | CUSTOMER (owner) | The Grihvasu-branded PDF of the quotation sent to the customer (never a draft; no internal data) |
 | GET | `/bookings/{bookingId}/quotation` | participant, ADMIN | Get the quotation (the customer's first open is recorded as `viewedAt`). An admin reads any quotation, drafts included (a customer never sees a draft) |
 | PATCH | `/bookings/{bookingId}/quotation/accept` | CUSTOMER (owner) | Accept a sent quotation |
 | PATCH | `/bookings/{bookingId}/quotation/reject` | CUSTOMER (owner) | Reject a sent quotation |
+</details>
+
+<details>
+<summary><b>🧮 Admin-owned quotations & Director approval (internal, <code>/commercial</code>)</b></summary>
+
+Admin owns the final commercial quotation. Technical staff give estimate inputs only; a Director approves commercial exceptions; customers see only the final customer lines and total. Exact permissions are checked in the services (the controller gate is ADMIN/STAFF). Legacy `ADMIN` holds every non-Director permission plus `GRANT_DIRECTOR_PERMISSIONS`; Director duties (`APPROVE_COMMERCIAL_EXCEPTIONS`, `MANAGE_COMMERCIAL_LIMITS`, `MANAGE_PAYMENT_TERMS`) must be granted to a staff account.
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/commercial/settings` | `PREPARE_QUOTATIONS` or Director duty | Limits, standard terms, document details and `unconfigured[]` (what is still not supplied) |
+| PUT | `/commercial/settings/limits` | `MANAGE_COMMERCIAL_LIMITS` | Max discount %, min margin %, self-approval policy. Null clears a value to "not configured" |
+| PUT | `/commercial/settings/payment-terms` | `MANAGE_PAYMENT_TERMS` | Standard payment terms |
+| PUT | `/commercial/settings/document` | `PREPARE_QUOTATIONS` | Company details, tax statement and T&C printed on the PDF |
+| GET | `/commercial/bookings/{bookingId}/workspace` | `PREPARE_QUOTATIONS` or `APPROVE_COMMERCIAL_EXCEPTIONS` | Request, site visits, estimate inputs and the quotation (with costing) in one call |
+| PUT | `/commercial/bookings/{bookingId}/quotation` | `PREPARE_QUOTATIONS` | Save the draft: cost lines (MATERIAL/LABOUR/TRANSPORT/OTHER), margin %, discount %, customer lines, terms. Any edit voids a previous approval. Not allowed once sent (revise) or accepted |
+| GET | `/commercial/quotations/pending-approval` | `APPROVE_COMMERCIAL_EXCEPTIONS` | Quotations waiting for a Director |
+| GET | `/commercial/quotations/{id}` | viewer | Internal view: pricing, cost lines, approval block, `workflowStatus` |
+| POST | `/commercial/quotations/{id}/submit` | `PREPARE_QUOTATIONS` | Work out whether approval is needed; needs cost lines, margin, and customer lines that add up to the list price |
+| POST | `/commercial/quotations/{id}/decision` | `APPROVE_COMMERCIAL_EXCEPTIONS` | `{approve, comment?}`; a rejection needs a comment. The preparer cannot approve their own unless the Director has allowed it |
+| POST | `/commercial/quotations/{id}/send` | `PREPARE_QUOTATIONS` | Dispatch to the customer. Blocked while approval is pending/rejected. Freezes a revision snapshot |
+| POST | `/commercial/quotations/{id}/revise` | `PREPARE_QUOTATIONS` | From SENT or REJECTED back to an editable DRAFT, revision + 1. An ACCEPTED quotation is never changed (change orders come later) |
+| GET | `/commercial/quotations/{id}/history`, `/revisions/{n}`, `/pdf` | viewer | Event log, a frozen revision, and the customer PDF as the customer would get it |
+| GET / POST | `/bookings/{bookingId}/estimate-inputs` | `PROVIDE_ESTIMATE_INPUT` (or `SUPERVISE_PROJECTS` on an assigned visit) | Technical estimate inputs; providers see only their own |
+| PUT / DELETE | `/estimate-inputs/{id}` , `/estimate-inputs/{id}/media[/{mid}]` | author | Edit/delete own input, attach photos (locked once the quotation is accepted) |
+
+**Pricing:** list = cost ÷ (1 − margin%) (margin is on the selling price); discount is a system-generated negative line, so lines always sum to the total; no tax is calculated. **Approval triggers** (fail-closed — nothing has a default value): discount above the configured maximum, margin below the configured minimum, special terms/credit or payment terms that differ from the standard. A high total alone is not a trigger. Unconfigured limits force approval.
+
+</details>
+
+<details>
+<summary><b>🏗️ Projects & supervisors (internal, <code>/projects</code>)</b></summary>
+
+Admin converts an **accepted** quotation into exactly one project (`GV-YYYY-NNN`). Acceptance does not create it; it notifies project creators (`QUOTATION_ACCEPTED_PROJECT_DUE`). Execution status (`SETUP`, `IN_PROGRESS`, `ON_HOLD`, `CANCELLED`) is separate from the customer's enquiry/quotation status and from the 20-stage internal view. Access: manage = `CREATE_PROJECTS`; see all = manage or `VIEW_ALL_PROJECTS`; a `SUPERVISE_PROJECTS` holder sees only projects they are assigned to, without prices.
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/projects/awaiting-creation` | `CREATE_PROJECTS` | Accepted quotations that have no project yet |
+| POST | `/projects` | `CREATE_PROJECTS` | `{quotationId, description?, plannedStartDate?, plannedEndDate?, primarySupervisorId?}`. 201 new, 200 if one already exists (idempotent, race-safe) |
+| GET | `/projects` | any project permission | Filters `status`, `search`, `supervisorId`, `delayed`, `mine`; paginated |
+| GET | `/projects/{id}` , `/{id}/history` | assigned supervisor or see-all | Detail with readiness blockers, payment condition, delay reasons, tasks; history = events + every supervisor assignment |
+| GET | `/projects/supervisors` | `CREATE_PROJECTS` | Eligible supervisors (STAFF, active, `SUPERVISE_PROJECTS`) with workload |
+| PUT | `/projects/{id}` | `CREATE_PROJECTS` | Description and planned dates |
+| PUT | `/projects/{id}/primary-supervisor` | `CREATE_PROJECTS` | Exactly one primary; the previous one is ended (history kept) |
+| POST / DELETE | `/projects/{id}/supervisors[/{userId}]` | `CREATE_PROJECTS` | Add / remove additional supervisors (same powers; primary cannot be removed, only replaced) |
+| POST | `/projects/{id}/start` | `CREATE_PROJECTS` | Needs a primary supervisor **and** the initial payment condition |
+| POST | `/projects/{id}/hold`, `/resume`, `/cancel` | `CREATE_PROJECTS` | Hold and cancel need a reason |
+| POST | `/projects/{id}/advance-exception` | `MANAGE_PAYMENT_TERMS` (Director) | Records an authorised start without a verified advance; reason, by and at stored |
+| POST / PUT / DELETE | `/projects/{id}/tasks[/{taskId}]`, `POST .../complete` | manager or assigned supervisor | Planned task with deadline and responsible supervisor |
+| GET | `/bookings/{bookingId}/project` | CUSTOMER (owner) | Safe view only: `projectCode`, planned dates, supervisor name |
+
+**Delay rule:** delayed when today (Asia/Kolkata) is after the planned end date, or any incomplete task is past its deadline. A missed daily report is not a trigger.
+**Payment gate:** the payment module is not built, so `AdvancePaymentGate` (`PaymentModuleNotBuiltGate`) always answers "not satisfied"; the only way past it today is the recorded Director exception. No payment is ever faked.
+**Pending business decisions:** project-code year reset (`grihvasu.project.code-prefix` sets the prefix, default `GV`), customer-facing project status wording, and the 20-stage derivation.
+
 </details>
 
 <details>
@@ -416,14 +511,6 @@ candidates while assigning a booking.
 | POST | `/bookings/{bookingId}/review` | CUSTOMER (owner) | Leave a 1–5 rating + comment (only once, only after COMPLETED) |
 </details>
 
-<details>
-<summary><b>🪄 Vision Studio (CUSTOMER)</b></summary>
-
-| Method | Path | Role | Description |
-|---|---|---|---|
-| POST | `/api/vision/transform` | CUSTOMER | Multipart `image` plus either structured preferences (`roomType`, `style`, `preservation` required; optional `colorPalette`, `customColorDescription`, `budgetTier`, repeatable `features`, `additionalInstructions`) or the legacy `stylePrompt` (max 300). Full contract: [docs/vision-api-contract.md](docs/vision-api-contract.md). Returns **202** `{id, status: PROCESSING}`; an identical request (legacy or structured) within 60s returns the existing PROCESSING/COMPLETED job (poll for the result; FAILED jobs never block); 400 on validation; 429 after the rolling-24h limit (FAILED jobs do not count) or with 2 jobs already in flight; 503 (`VisionUnavailableException`) if the worker queue (5) is full or too many images are being preprocessed at once (retry later). Vision accepts only real JPEG/PNG bytes (WebP is 400 "Only JPEG and PNG photos are supported.") even though the generic media validation message still lists WebP for other endpoints |
-| GET | `/api/vision/transform/{id}` | CUSTOMER (owner) | Poll the job: `PROCESSING`, `COMPLETED` (with `resultImageUrl`) or `FAILED` (with a generic `error`). 404 for unknown or foreign ids |
-</details>
 
 ## ⚙️ Environment Variables
 
@@ -432,21 +519,13 @@ See `.env.example` for the full list: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
 default 15m), `REFRESH_TOKEN_TTL` (default `30d`), `PASSWORD_RESET_TTL` (default `30m`),
 `CORS_ALLOWED_ORIGINS`, `PORT`.
 
-**Vision Studio:** `STABILITY_API_KEY` (blank = jobs fail safely, startup is unaffected),
-`VISION_API_URL`, `VISION_ENGINE`, `VISION_DAILY_LIMIT` (default 5), `VISION_IMAGE_STRENGTH`
-(0.35), `VISION_STALE_AFTER` (20m), `VISION_TIMEOUT` (60s), `VISION_STYLE_PREFIX`,
-`VISION_NEGATIVE_PROMPT_ENABLED` (true), `VISION_DUPLICATE_WINDOW` (60s), image preprocessing `VISION_MIN_SHORT_SIDE` (512), `VISION_TARGET_PIXELS` (1000000), `VISION_MAX_INPUT_PIXELS` (40000000), `VISION_JPEG_QUALITY` (0.92), `VISION_PREPROCESS_CONCURRENCY` (2), `VISION_PREPROCESS_WAIT` (5s), and the placeholder (uncalibrated)
-preservation strengths `VISION_STRENGTH_PRESERVE_ORIGINAL` (0.30), `VISION_STRENGTH_BALANCED` (0.50), `VISION_STRENGTH_CREATIVE` (0.70).
+**Client IP / rate limiting (set only behind a proxy you operate, after verifying the real path):** `CLIENT_IP_HEADER` (a header the edge
+proxy overwrites itself, e.g. `CF-Connecting-IP`) **or** `CLIENT_IP_TRUSTED_HOPS` (number of trusted proxies
+appending to `X-Forwarded-For`), optionally pinned with `CLIENT_IP_TRUSTED_PROXIES` (CIDRs of the proxy peers). All unset = the TCP peer address is used and forwarded headers are ignored; a private/loopback peer is never trusted by itself.
+Verify the value on your deployment before relying on it - see `docs/AUTH_ABUSE_PROTECTION.md`.
 
-> **Deployment note:** on the small (512 MB) instance a JVM setting such as `-XX:MaxRAMPercentage=70` is recommended (the Dockerfile and render.yaml are not changed).
->
-> **Quality status:** uploads (jpeg/png) are normalised to a ~1MP metadata-free JPEG (real JPEG/PNG bytes only, whatever the declared type; WebP is rejected with 400; min shorter side 512px; EXIF, GPS and ICC dropped; CMYK unsupported; applies to legacy requests too; 503 if too many images are being preprocessed), the provider seed is deterministic per request (an identical request after the 60s window returns the same image), and prompt wording and strengths are UNCALIBRATED hypotheses pending real-image evaluation; no quality improvement is claimed.
->
-> ⚠️ **Partly verified provider.** One real call confirmed the request shape is accepted; strength semantics and `negative_prompt` support are still unverified. `StabilityAiVisionProvider` was written without fully checking
-> Stability AI's current API; its request/response format must be verified against their docs
-> and one real call before shipping. Vision Studio has no payments or credits, only the daily limit.
 > ⚠️ **V22–V24 numbering is tentative.** The Neon database already has an unrelated applied V21 (`project execution tracking`) whose file is not in this repo,
-> so `V22__vision_jobs.sql`, `V23__vision_job_preferences.sql` and `V24__category_hierarchy.sql` skip past it. Locally, `SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS=*:missing` in `.env` tolerates the missing V21. Recover that file and renumber before deploying.
+> so `V22`, `V23` (Vision Studio, since removed) and `V24__category_hierarchy.sql` skip past it. `V45` drops the retired `vision_jobs` table. Locally, `SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS=*:missing` in `.env` tolerates the missing V21. Recover that file and renumber before deploying.
 
 > ⚠️ **Password reset delivery is not wired up.** `PasswordResetNotifier` currently has
 > one implementation, `LoggingPasswordResetNotifier`, which writes the reset token to the
@@ -481,6 +560,13 @@ migration, is a new `V{n}__description.sql` file.
 | V41 | `admin_settings_audit_log.sql` | `users.last_login_at` + `password_changed_at`; `admin_settings` satellite (display title/location + the two alert toggles); `admin_audit_log`; `bookings.sla_alert_sent_at` |
 | V42 | `offers.sql` | `offers` table for the customer-app home banner (target type/value, schedule window, on/off switch, sort order, Cloudinary image + public id) |
 | V43 | `offer_pricing.sql` | Optional price block on `offers`: `original_price`, `price`, `price_label`, `footnote` |
+| V44 | `rate_limit_counters.sql` | Shared fixed-window counters for auth/upload rate limits (see `docs/AUTH_ABUSE_PROTECTION.md`) |
+| V45 | `drop_vision_jobs.sql` | Drops the retired Vision Studio `vision_jobs` table (irreversible; rows deleted) |
+| V46 | `staff_accounts_and_permissions.sql` | Allows role `STAFF`; adds `staff_permissions` (user, permission) |
+| V47 | `site_visits.sql` | Adds `site_visits`, `site_visit_measurements`, `site_visit_media` (one live visit per booking, enforced by a partial unique index) |
+| V48 | `admin_quotation_management.sql` | Adds revision/margin/discount/approval/dispatch columns to `quotations`; `quotation_cost_lines`, `quotation_revisions`, `quotation_events`, single-row `commercial_settings` (all business values null), `estimate_inputs` (+ items, media); `quotation_line_items.kind` |
+| V49 | `projects_and_supervisors.sql` | `project_code_counter` (single row), `projects` (unique booking and quotation), `project_supervisors` (partial unique indexes: one active primary, one active row per person), `project_events`, `project_plan_tasks` |
+
 
 ## 💡 Design Notes / Extensibility
 

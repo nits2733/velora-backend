@@ -20,7 +20,10 @@ public class QuotationMapper {
                 quotation.getCreatedAt(),
                 quotation.getUpdatedAt(),
                 quotation.getRejectionReason(),
-                quotation.getValidUntil()
+                quotation.getValidUntil(),
+                "QT-" + quotation.getId(),
+                quotation.getRevision(),
+                quotation.getPaymentTerms()
         );
     }
 

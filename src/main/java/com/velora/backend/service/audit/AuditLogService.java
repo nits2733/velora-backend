@@ -3,7 +3,6 @@ package com.velora.backend.service.audit;
 import com.velora.backend.dto.settings.AuditLogResponse;
 import com.velora.backend.entity.audit.AuditAction;
 import com.velora.backend.entity.audit.AuditLogEntry;
-import com.velora.backend.entity.user.Role;
 import com.velora.backend.entity.user.User;
 import com.velora.backend.repository.audit.AuditLogRepository;
 import com.velora.backend.repository.audit.AuditLogSpecifications;
@@ -36,14 +35,15 @@ public class AuditLogService {
     private final UserRepository userRepository;
 
     /**
-     * Writes one row for the signed-in admin. Joins the caller's transaction when there is one. Does nothing when
-     * nobody is signed in or the caller is not an ADMIN, so the same service method can serve several roles.
+     * Writes one row for the signed-in admin or staff member. Joins the caller's transaction when there is one.
+     * Does nothing when nobody is signed in or the caller is a customer or professional, so the same service
+     * method can serve several roles.
      */
     @Transactional
     public void record(AuditAction action, String targetType, Long targetId, String summary) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof UserPrincipal principal)
-                || principal.getRole() != Role.ADMIN) {
+                || !principal.isInternal()) {
             return;
         }
         String actorName = userRepository.findById(principal.getId()).map(User::getFullName)

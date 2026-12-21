@@ -27,7 +27,30 @@ public enum AuditAction {
     PREFERENCES_UPDATED("Updated notification preferences"),
     OFFER_SAVED("Saved a home offer"),
     OFFER_VISIBILITY("Published or unpublished a home offer"),
-    OFFER_DELETED("Deleted a home offer");
+    OFFER_DELETED("Deleted a home offer"),
+    STAFF_CREATED("Created a staff account"),
+    STAFF_PERMISSIONS_CHANGED("Changed a staff member's permissions"),
+    STAFF_STATUS("Changed a staff member's account status"),
+    SITE_VISIT_SCHEDULED("Scheduled a site visit"),
+    SITE_VISIT_RESCHEDULED("Rescheduled a site visit"),
+    SITE_VISIT_CANCELLED("Cancelled a site visit"),
+    SITE_VISIT_COMPLETED("Completed a site visit"),
+    ESTIMATE_INPUT_SUBMITTED("Submitted a technical estimate input"),
+    QUOTATION_CREATED("Created a quotation"),
+    QUOTATION_EDITED("Edited a quotation"),
+    QUOTATION_APPROVAL_REQUESTED("Requested Director approval for a quotation"),
+    QUOTATION_APPROVAL_DECIDED("Decided a quotation approval"),
+    QUOTATION_SENT("Sent a quotation to the customer"),
+    QUOTATION_REVISED("Reopened a quotation for revision"),
+    COMMERCIAL_LIMITS_CHANGED("Changed the commercial limits"),
+    COMMERCIAL_TERMS_CHANGED("Changed the standard payment terms"),
+    QUOTATION_DOCUMENT_CHANGED("Changed the quotation document details"),
+    PROJECT_CREATED("Created a project from an accepted quotation"),
+    PROJECT_SUPERVISOR_CHANGED("Assigned, replaced or removed a project supervisor"),
+    PROJECT_DETAILS_CHANGED("Changed project details or planned dates"),
+    PROJECT_STATUS_CHANGED("Changed a project status"),
+    PROJECT_ADVANCE_EXCEPTION("Authorised an exception to the initial payment condition"),
+    PROJECT_TASK_CHANGED("Added, changed or removed a project planning task");
 
     private final String label;
 
