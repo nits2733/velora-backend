@@ -497,8 +497,57 @@ Admin converts an **accepted** quotation into exactly one project (`GV-YYYY-NNN`
 | GET | `/bookings/{bookingId}/project` | CUSTOMER (owner) | Safe view only: `projectCode`, planned dates, supervisor name |
 
 **Delay rule:** delayed when today (Asia/Kolkata) is after the planned end date, or any incomplete task is past its deadline. A missed daily report is not a trigger.
-**Payment gate:** the payment module is not built, so `AdvancePaymentGate` (`PaymentModuleNotBuiltGate`) always answers "not satisfied"; the only way past it today is the recorded Director exception. No payment is ever faked.
+**Payment gate:** `AdvancePaymentGate` is implemented by `PaymentLedgerGate`: satisfied only by verified payments covering the sent advance request (see Payments below); the other way past it is the recorded Director exception. No payment is ever faked.
 **Pending business decisions:** project-code year reset (`grihvasu.project.code-prefix` sets the prefix, default `GV`), customer-facing project status wording, and the 20-stage derivation.
+
+</details>
+
+<details>
+<summary><b>💳 Payments, proof & Director verification (internal) + customer view</b></summary>
+
+Payments are made **outside** Grihvasu (no gateway). Staff create a *payment request* against the accepted quotation, send it to the customer, then **record** money received, with proof, as a separate *payment*. Only `VERIFIED` payments count as paid. No amounts, percentages or schedules are invented: staff enter them, and the terms reference is copied from the accepted quotation (a different text needs `MANAGE_PAYMENT_TERMS`; if the quotation has no terms and none is given, 400).
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/projects/{id}/payments`, `/projects/{id}/payments/history` | `RECORD_PAYMENTS`, `VERIFY_PAYMENTS`, `CREATE_PROJECTS` or `VIEW_ALL_PROJECTS` | Totals (requested, verified paid, awaiting verification, outstanding, rejected), requests with their payments, `advanceSatisfied`, append-only history |
+| POST | `/projects/{id}/payment-requests` | `RECORD_PAYMENTS` | Draft request `{category BOOKING_ADVANCE\|MATERIAL_PROCUREMENT\|EXECUTION_MILESTONE\|FINAL, description, amount, allowsPartial, termsReference?, dueDate?}`. Sum of live requests may not exceed the quotation total; one advance and one final per project |
+| PUT | `/payment-requests/{id}` | `RECORD_PAYMENTS` | Edit a draft only. Changing the terms text needs `MANAGE_PAYMENT_TERMS` |
+| POST | `/payment-requests/{id}/send`, `/cancel` | `RECORD_PAYMENTS` | Send notifies the customer (in-app, push, email). Cancel needs a reason and is refused while pending/verified payments exist |
+| POST | `/payment-requests/{id}/payments` | `RECORD_PAYMENTS` | **multipart**: `data` (JSON `{amount, paymentDate, method, reference, notes}`) + `files` (1-5 proofs, JPEG/PNG/WEBP/PDF judged by file content, 5 MB each). A payment never exists without proof. Refused: overpayment (pending money counts), partial when not allowed, future date, duplicate reference (per method, case-insensitive) or identical payment, missing reference for non-cash |
+| POST | `/payments/{id}/proofs` | `RECORD_PAYMENTS` | Add proof while the payment is still pending |
+| GET | `/payments/{id}/proofs/{proofId}/content` | `RECORD_PAYMENTS` or `VERIFY_PAYMENTS` | Streams the private proof (`nosniff`, `no-store`, sandbox CSP). Bytes live in Postgres, never at a public URL |
+| POST | `/payments/{id}/verify`, `/reject` | `VERIFY_PAYMENTS` (Director) | Never the person who recorded it (service and DB check). Reject needs a reason |
+| POST | `/payments/{id}/withdraw` | recorder | Withdraw own pending payment, reason required |
+| POST | `/payments/{id}/reverse` | `VERIFY_PAYMENTS` | Undo a verified payment (reason required); the row is kept |
+| GET | `/payments/verification-queue` | `VERIFY_PAYMENTS` | Pending payments, oldest first |
+| GET / PUT | `/payments/verification-settings` | read: payment readers; change: `MANAGE_PAYMENT_TERMS` | `{threshold, boundary ABOVE\|AT_OR_ABOVE}`. **Unset = every payment needs a Director** (never auto-verified). Below the threshold a payment with proof is auto-accepted and marked as such |
+| GET | `/bookings/{bookingId}/project/payments` | CUSTOMER (owner, else 404) | Sent requests only: category, amount, description, due date, status, paid / awaiting confirmation / outstanding, and payments as `RECEIVED` (with receipt number `GV-RCT-nnnnnn`), `AWAITING_CONFIRMATION` or `NOT_ACCEPTED`. No staff names, notes, references, proofs or reasons |
+
+**Execution gate:** `PaymentLedgerGate` is satisfied only when the project's sent `BOOKING_ADVANCE` request is covered by `VERIFIED` payments. Pending, rejected, withdrawn and reversed payments never count; the Director advance exception is unchanged. Open decisions: threshold amount and equality boundary, any minimum advance %, who besides Admin may record, PDF receipts.
+
+</details>
+
+<details>
+<summary><b>📋 Workforce, daily reports & customer updates (internal, staff only)</b></summary>
+
+Supervisors file a full **internal** daily report; Admin reviews it; Admin then writes a **separate** customer update and publishes it. The customer never receives the report. Workers are records (employee or contractor) with no login; the supervisor records attendance for them.
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET / POST | `/workers` | list: `MANAGE_WORKFORCE` (all) or `SUPERVISE_PROJECTS` (active only); create: `MANAGE_WORKFORCE` | Worker records `{fullName, workerType EMPLOYEE\|CONTRACTOR, trade}` |
+| PUT | `/workers/{id}`; POST `/workers/{id}/activate`, `/deactivate` | `MANAGE_WORKFORCE` | Workers are deactivated, never deleted |
+| POST | `/projects/{id}/daily-reports` | an actively assigned supervisor (primary or additional) | File the day's report. Project must be `IN_PROGRESS`; date not in the future; one report per project per day (409). Body: today's work, completion %/note, pending work, material requirements/shortages, issues, next-day plan, cleanliness/safety/material-quality notes, `attendance[]` (existing active workers), `media[]` (photos, phase BEFORE/AFTER/PROGRESS) |
+| PUT | `/daily-reports/{id}` | assigned supervisor | Edit or answer a correction; returns the report to review. Approved reports are locked (409). `submittedBy` stays the original filer, `lastEditedBy` is the actual editor |
+| GET | `/projects/{id}/daily-reports`, `/daily-reports/{id}` | assigned supervisor, `REVIEW_DAILY_REPORTS`, `CREATE_PROJECTS`, `VIEW_ALL_PROJECTS` | Read |
+| GET | `/daily-reports?status=` | `REVIEW_DAILY_REPORTS` | Review queue across projects |
+| POST | `/daily-reports/{id}/approve`, `/request-correction` | `REVIEW_DAILY_REPORTS` | Cannot review a report you filed or edited. Correction needs a note and notifies the supervisors |
+| GET / POST | `/projects/{id}/customer-updates` | `REVIEW_DAILY_REPORTS` (list also `CREATE_PROJECTS`, `VIEW_ALL_PROJECTS`) | Draft from an APPROVED report: summary, optional progress label, chosen `photoIds` (photos of that report only; never videos). One per report |
+| PUT | `/customer-updates/{id}` | `REVIEW_DAILY_REPORTS` | Edit a draft or withdrawn update |
+| POST | `/customer-updates/{id}/publish`, `/withdraw` | `REVIEW_DAILY_REPORTS` | Publishing notifies the customer (`PROJECT_UPDATE_PUBLISHED`) |
+| GET | `/bookings/{bookingId}/project/updates` | CUSTOMER (owner) | Published updates only: `{id, date, summary, progressLabel, publishedAt, photos[{url, phase}]}`. No worker, attendance, shortage, issue, note or staff-identity field exists in this response |
+
+**Videos:** the schema allows them, but the API refuses a `VIDEO` entry until video upload can be verified (the media service accepts images only). Videos are never published to customers.
+**Photos** must be images uploaded through `POST /api/media/upload` (Cloudinary), checked by `ImageUrlPolicy`.
 
 </details>
 
@@ -566,6 +615,8 @@ migration, is a new `V{n}__description.sql` file.
 | V47 | `site_visits.sql` | Adds `site_visits`, `site_visit_measurements`, `site_visit_media` (one live visit per booking, enforced by a partial unique index) |
 | V48 | `admin_quotation_management.sql` | Adds revision/margin/discount/approval/dispatch columns to `quotations`; `quotation_cost_lines`, `quotation_revisions`, `quotation_events`, single-row `commercial_settings` (all business values null), `estimate_inputs` (+ items, media); `quotation_line_items.kind` |
 | V49 | `projects_and_supervisors.sql` | `project_code_counter` (single row), `projects` (unique booking and quotation), `project_supervisors` (partial unique indexes: one active primary, one active row per person), `project_events`, `project_plan_tasks` |
+| V50 | `daily_reports_workers_customer_updates.sql` | `workers`, `daily_reports` (unique per project and day), `daily_report_attendance`, `daily_report_media`, `customer_updates` (one per report) and `customer_update_photos` |
+| V51 | `payments.sql` | `payment_requests`, `payments` (status CHECKs incl. four-eyes), `payment_proofs` + `payment_proof_content` (private bytes), append-only `payment_events`; threshold + boundary columns on `commercial_settings` |
 
 
 ## 💡 Design Notes / Extensibility

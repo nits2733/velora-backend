@@ -23,4 +23,9 @@ public class LoggingEmailService implements EmailService {
     public void sendOtpEmail(String toEmail, String otp, OtpPurpose purpose) {
         log.warn("[LOCAL PROFILE - NO EMAIL SENT] {} OTP for {} is {}", purpose, toEmail, otp);
     }
+
+    @Override
+    public void sendNotificationEmail(String toEmail, String subject, String plainText) {
+        log.warn("[LOCAL PROFILE - NO EMAIL SENT] to {}: {}", toEmail, subject);
+    }
 }

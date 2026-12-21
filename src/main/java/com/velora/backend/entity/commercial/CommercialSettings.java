@@ -39,6 +39,12 @@ public class CommercialSettings {
     @Column(name = "standard_payment_terms", length = 1000)
     private String standardPaymentTerms;
 
+    /** Payments of at least/above this need a Director. null (with a null boundary) = not configured: all do. */
+    @Column(name = "payment_verification_threshold", precision = 14, scale = 2)
+    private BigDecimal paymentVerificationThreshold;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_threshold_boundary", length = 12)
+    private com.velora.backend.entity.payment.ThresholdBoundary paymentThresholdBoundary;
     @Column(name = "company_name", length = 200)
     private String companyName;
 

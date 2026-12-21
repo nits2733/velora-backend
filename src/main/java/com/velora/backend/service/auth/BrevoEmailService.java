@@ -91,4 +91,20 @@ public class BrevoEmailService implements EmailService {
             throw new EmailSendException("Failed to send OTP email", e);
         }
     }
+
+    @Override
+    public void sendNotificationEmail(String toEmail, String subject, String plainText) {
+        String html = "<!DOCTYPE html><html><body style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:20px;color:#334155;\"><p style=\"font-size:15px;line-height:1.5;white-space:pre-line;\">"
+                + org.springframework.web.util.HtmlUtils.htmlEscape(plainText) + "</p></body></html>";
+        Map<String, Object> payload = Map.of(
+                "sender", Map.of("name", "Grihvasu", "email", fromEmail),
+                "to", List.of(Map.of("email", toEmail)),
+                "subject", subject,
+                "htmlContent", html);
+        try {
+            restClient.post().uri("/smtp/email").body(payload).retrieve().toBodilessEntity();
+        } catch (RestClientException e) {
+            log.error("Failed to dispatch notification email to {}: {}", toEmail, e.getMessage());
+        }
+    }
 }
